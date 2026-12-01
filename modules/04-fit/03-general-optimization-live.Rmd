@@ -1,0 +1,174 @@
+---
+title: "General Optimization: Through Part C"
+author: "Mark M. Fredrickson (mfredric@umich.edu)"
+institute: "Computational Methods in Statistics and Data Science (DATASCI 406)"
+date: "Module 4: Fit, Session 3"
+output:
+  beamer_presentation:
+    slide_level: 2
+    keep_tex: false
+    includes:
+      in_header: ../preamble.tex
+classoption: "aspectratio=169"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, out.width = "100%")
+options(width = 60, digits = 4)
+set.seed(20261201)
+library(tidyverse)
+```
+
+## Today
+
+| Concept | Project |
+|---|---|
+| gradient descent and the step size | C.1 |
+| standardizing inputs | C.2 |
+| stochastic gradient descent | C.3 |
+| `optim` | C.4 |
+
+More depth and additional concepts covered in video.
+
+## Diamonds
+
+Claude: simple fit of NN on diamonds here
+
+## Network Model
+
+Diamonds: $y$ is log price, and $z$ is carat. A neural network with one hidden layer of $h$ units is a weighted sum of hinges:
+$$f(z) = w_0 + \sum_{j=1}^h w_j \max(0, \, b_j + a_j z)$$
+
+- Each hinge bends at $z = -b_j / a_j$, so the fit chooses the bends.
+- $3h + 1$ parameters. With $m$ inputs, $(m + 2) h + 1$.
+
+```{r diamonds-data, include=FALSE}
+dia <- tibble(carat = diamonds$carat, y = log(diamonds$price))
+```
+# Optimizing fit
+
+Loss function for fit:
+$$ \qquad S(\bm\theta) = \frac{1}{2n} \sum_{i=1}^n (y_i - f(z_i))^2.$$
+Claude: big hessian matrix note here.
+
+```{r nn-loss, include=FALSE}
+unpack <- \(t) list(a = t[1:10], b = t[11:20], w = t[21:30], w0 = t[31])
+u_mat <- \(p, z) outer(z, p$a) + rep(p$b, each = length(z))
+S <- function(t, z, y) {
+  p <- unpack(t)
+  mean((y - p$w0 - drop(pmax(u_mat(p, z), 0) %*% p$w))^2) / 2
+}
+grad_S <- function(t, z, y) {
+  p <- unpack(t); U <- u_mat(p, z)
+  r <- y - p$w0 - drop(pmax(U, 0) %*% p$w)
+  G <- (U > 0) * outer(r, p$w)
+  g <- c(colSums(G * z), colSums(G), colSums(pmax(U, 0) * r), sum(r))
+  -g / length(z)
+}
+```
+
+
+## Gradient Descent
+
+Replace hessisan with **step size** $\eta$:
+$$\bm\theta_{k+1} = \bm\theta_k - \eta \nabla S(\bm\theta_k).$$
+
+- $-\nabla S$ is the direction of fastest decrease: **steepest descent**.
+- $\eta > 0$ is the **step size**, or learning rate.
+
+## Gradient Descent in R
+
+```{r gd}
+grad_descent <- function(grad, t0, eta, tol = 1e-6, maxit = 2000) {
+  path <- matrix(t0, nrow = 1)
+  for (i in 1:maxit) {
+    g <- grad(path[i, ])
+    path <- rbind(path, path[i, ] - eta * g)
+    if (max(abs(g)) < tol) break
+  }
+  path
+}
+```
+
+Stops when every component of the gradient is below `tol`, or after `maxit` steps.
+
+## Step Size
+
+2000 diamonds and 10 hidden units, with $z$ the standardized carat. $S$ after 2000 steps:
+
+```{r gd-steps}
+set.seed(402)
+small <- dia[sample(nrow(dia), 2000), ]
+zs <- as.numeric(scale(small$carat))
+t0 <- c(rnorm(20), rnorm(10, sd = 0.1), mean(small$y))   # a, b, w, w0
+etas <- c(0.01, 0.1, 0.5, 1)
+gr_small <- \(t) grad_S(t, zs, small$y)
+paths <- map(etas, \(eta) grad_descent(gr_small, t0, eta))
+setNames(map_dbl(paths, \(p) S(p[nrow(p), ], zs, small$y)), etas)
+```
+
+```{r dead-units, include=FALSE}
+last1 <- unpack(paths[[4]][nrow(paths[[4]]), ])
+alive1 <- sum(colSums(u_mat(last1, zs) > 0) > 0)
+```
+
+At $\eta = 1$, `r 10 - alive1` of 10 hidden units are 0 for every diamond, so their gradient is 0.
+
+##  {.standout}
+
+Complete C.1
+
+# Standardizing
+
+## Standardizing Inputs
+
+Common practice is to standardize each input before fitting:
+$$z_i = \frac{x_i - \bar x}{s_x}.$$
+
+- A change in $a_j$ moves $u_{ij} = b_j + a_j z_i$ by up to $\max_i |z_i|$ times as much as the same change in $b_j$.
+- If $z$ is large, $S$ is steep in $\bm a$ and flat in $\bm b$ and $\bm w$: a narrow valley.
+- The steep direction limits $\eta$, and the flat directions then make slow progress.
+- Newton's step is the same in any units, so Newton does not need this.
+
+##  {.standout}
+
+Complete C.2
+
+# Stochastic Gradient Descent
+
+## Gradient as an Average
+
+With $S_i = \frac{1}{2} r_i^2$, one diamond's loss,
+$$\nabla S(\bm\theta) = \frac{1}{n} \sum_{i=1}^n \nabla S_i(\bm\theta).$$
+
+- One gradient is a pass over all $n$ rows.
+- For a random row $I$, $\E{\nabla S_I(\bm\theta)} = \nabla S(\bm\theta)$.
+- **Stochastic gradient descent** (SGD) uses one row per step:
+$$\bm\theta_{k+1} = \bm\theta_k - a_k \nabla S_{I_k}(\bm\theta_k).$$
+
+## Shrinking Steps
+
+$\nabla S_I$ is noisy, so with a constant step the iterates never settle.
+
+- $\sum_k a_k = \infty$: the iterates can travel any distance.
+- $\sum_k a_k^2 < \infty$: the noise dies out.
+- $a_k = c / k$ meets both, and then SGD converges to a root of $\nabla S$.
+
+##  {.standout}
+
+Complete C.3
+
+# `optim`
+
+## `optim`
+
+`optim(par, fn, gr, method = ...)` minimizes `fn` from `par`. `gr` is the gradient.
+
+- **Nelder-Mead** (the default): only `fn`. Moves a simplex of $k + 1$ points. Slow for large $k$.
+- **CG**: conjugate gradients, gradient descent that keeps part of the last step's direction.
+- **BFGS**: Newton steps with a Hessian approximated from changes in the gradient.
+- `hessian = TRUE`: a numerical Hessian at the minimum, for standard errors.
+
+##  {.standout}
+
+Complete C.4

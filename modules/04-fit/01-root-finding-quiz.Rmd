@@ -1,0 +1,81 @@
+---
+pagetitle: "Quiz 4.1: Root Finding and Newton's Method"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.1**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+Bisection finds the root of a continuous function $g$ from the bracket
+$[1, 20]$, stopping when the bracket is narrower than $10^{-8}$. It takes 31
+steps and finds $g(10) = 0$. Which change makes it take more steps?
+
+1. Replacing $g$ with $10\,g$, which has the same root as $g$.
+1. Replacing $g$ with a function $h$ where $|g'(x)| > |h'(x)|$ and $h$ has the same root.
+1. Starting from the bracket $[1, 39]$.
+1. Starting from the bracket $[5, 15]$.
+
+## Question 2 (1 point)
+
+Two methods approach the same root. Their errors
+$e_k = |\alpha_k - \hat\alpha|$ at four consecutive steps are
+
+| | $e_1$ | $e_2$ | $e_3$ | $e_4$ |
+|---|---|---|---|---|
+| Method A | $10^{-1}$ | $10^{-2}$ | $10^{-3}$ | $10^{-4}$ |
+| Method B | $10^{-1}$ | $10^{-2}$ | $10^{-4}$ | $10^{-8}$ |
+
+Remember, $10^{-a} = \frac{1}{10^a}$. Which describes their convergence?
+
+1. A is linear and B is quadratic.
+1. A is quadratic and B is linear.
+1. Both are linear, and B has the smaller constant.
+1. Both are quadratic, and B has the smaller constant.
+
+## Question 3 (1 point)
+
+Newton's method is used to find the shape $\alpha > 0$ of a gamma
+distribution, with $g(\alpha) = \log \alpha - \text{digamma}(\alpha) - c$.
+It starts at $\alpha_0 = 4$, where $g(4) = -0.2$ and $g'(4) = -0.04$. What
+is $\alpha_1$, and what happens next?
+
+1. $\alpha_1 = 9$, so the method moves away from the root and diverges.
+1. $\alpha_1 = 3.8$, so each step is short and convergence is slow.
+1. $\alpha_1 = -1$, and the method continues from there to the root.
+1. $\alpha_1 = -1$, so $\log \alpha_1$ is undefined and every later iterate
+   is `NaN`.
+
+## Question 4 (1 point)
+
+An analyst fits a model by maximum likelihood and computes two standard
+errors for $\hat\theta$: one from the information (the curvature of the
+log-likelihood) and one from the sandwich formula. They differ by 30%. Which
+explains a gap of that size?
+
+1. The sandwich SE holds only if the model is true, and the data do not
+   follow it.
+1. The information SE holds only if the model is true, and the data do not
+   follow it.
+1. The sandwich SE comes from resampling, so it changes by that much from
+   run to run.
+1. The information SE needs a closed form for $\hat\theta$, and this model
+   has none.
+
