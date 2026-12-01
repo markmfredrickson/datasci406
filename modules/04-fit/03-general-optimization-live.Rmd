@@ -30,26 +30,9 @@ library(tidyverse)
 
 More depth and additional concepts covered in video.
 
-## Diamonds
-
-Claude: simple fit of NN on diamonds here
-
-## Network Model
-
-Diamonds: $y$ is log price, and $z$ is carat. A neural network with one hidden layer of $h$ units is a weighted sum of hinges:
-$$f(z) = w_0 + \sum_{j=1}^h w_j \max(0, \, b_j + a_j z)$$
-
-- Each hinge bends at $z = -b_j / a_j$, so the fit chooses the bends.
-- $3h + 1$ parameters. With $m$ inputs, $(m + 2) h + 1$.
-
 ```{r diamonds-data, include=FALSE}
 dia <- tibble(carat = diamonds$carat, y = log(diamonds$price))
 ```
-# Optimizing fit
-
-Loss function for fit:
-$$ \qquad S(\bm\theta) = \frac{1}{2n} \sum_{i=1}^n (y_i - f(z_i))^2.$$
-Claude: big hessian matrix note here.
 
 ```{r nn-loss, include=FALSE}
 unpack <- \(t) list(a = t[1:10], b = t[11:20], w = t[21:30], w0 = t[31])
@@ -67,10 +50,50 @@ grad_S <- function(t, z, y) {
 }
 ```
 
+## Diamonds
+
+```{r diamonds-fit, echo=FALSE, fig.height=1.9, fig.width=6}
+fit_rows <- sample(nrow(dia), 2000)
+fz <- scale(dia$carat[fit_rows])
+fy <- dia$y[fit_rows]
+fit <- optim(c(rnorm(20), rnorm(10, sd = 0.1), mean(fy)), S, grad_S,
+             z = as.numeric(fz), y = fy, method = "BFGS",
+             control = list(maxit = 1000))
+cc <- seq(min(dia$carat), 3, length.out = 400)
+pf <- unpack(fit$par)
+zc <- (cc - attr(fz, "scaled:center")) / attr(fz, "scaled:scale")
+fc <- pf$w0 + drop(pmax(u_mat(pf, zc), 0) %*% pf$w)
+show <- sample(nrow(dia), 3000)
+ggplot(dia[show, ], aes(carat, y)) + geom_point(alpha = 0.15, size = 0.6) +
+  geom_line(aes(cc, fc), data = tibble(cc, fc), color = "red",
+            linewidth = 0.8) +
+  coord_cartesian(xlim = c(0.2, 3)) + labs(y = "log price")
+```
+
+`r format(nrow(dia), big.mark = ",")` diamonds from `ggplot2`, 3000 shown. Red: a neural network with 10 hidden units, fit to 2000 of them.
+
+## Network Model
+
+Diamonds: $y$ is log price, and $z$ is carat. A neural network with one hidden layer of $h$ units is a weighted sum of hinges:
+$$f(z) = w_0 + \sum_{j=1}^h w_j \max(0, \, b_j + a_j z)$$
+
+- Each hinge bends at $z = -b_j / a_j$, so the fit chooses the bends.
+- $3h + 1$ parameters. With $m$ inputs, $(m + 2) h + 1$.
+
+## Optimizing Fit
+
+Loss function for fit:
+$$ \qquad S(\bm\theta) = \frac{1}{2n} \sum_{i=1}^n (y_i - f(z_i))^2.$$
+
+Newton's step needs the Hessian $\nabla^2 S$, a $k \times k$ matrix for $k$ parameters.
+
+- 10 hidden units and one input: $k = 31$, a $31 \times 31$ Hessian.
+- 100 hidden units and a 28 by 28 pixel image ($m = 784$ inputs): $k = 78{,}601$, and the Hessian takes 49 GB.
+
 
 ## Gradient Descent
 
-Replace hessisan with **step size** $\eta$:
+Replace the Hessian with a **step size** $\eta$:
 $$\bm\theta_{k+1} = \bm\theta_k - \eta \nabla S(\bm\theta_k).$$
 
 - $-\nabla S$ is the direction of fastest decrease: **steepest descent**.
