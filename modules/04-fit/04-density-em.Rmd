@@ -205,7 +205,15 @@ $$\hat f_h(x) = \frac{1}{nh} \sum_{i=1}^n K\left(\frac{x - X_i}{h}\right).$$
 - With the normal kernel, $\frac{1}{h} K\left(\frac{x - X_i}{h}\right)$ is the $N(X_i, h^2)$ density.
 - Each $X_i$ counts most at $x = X_i$ and less as $x$ moves away, rather than all or nothing. If $K$ has no jumps, neither does $\hat f_h$.
 
-## Sum of Bumps
+## Kernel Density Estimate as a Mixture
+
+Each $\hat f_{h,i}$ is a valid density:
+$$\hat f_{h,i}(x) = \frac{1}{h} K\left(\frac{x - X_i}{h}\right)$$
+
+So $\hat f_h$ is a **mixture distribution** with weights $1/n$:
+$$\hat f_h(x) = \sum_{i=1}^n \frac{1}{n} \hat f_{h,i}(x)$$
+
+## Visual Interpretation of KDE as Mixture
 
 Six bursts and $h = 0.3$. Each dashed curve is $\frac{1}{nh} K\left(\frac{x - X_i}{h}\right)$, and $\hat f_h$ is their sum.
 
@@ -356,24 +364,29 @@ sd(smooth_m)
 
 # Mixtures
 
-## Kernel Density Estimate as a Mixture
+## Inference for Mixtures
 
-With the normal kernel,
-$$\hat f_h(x) = \sum_{i=1}^n \frac{1}{n} \, \phi(x; X_i, h^2),$$
-where $\phi(x; \mu, \sigma^2)$ is the $N(\mu, \sigma^2)$ density.
+We have been using **mixture distributions** to approximate/estimate densities.
 
-- A mixture of $n$ normals, with weights $1/n$, means $X_i$, and SD $h$. The histogram was a mixture of $k$ uniforms.
-- The only parameter is $h$.
-- A **normal mixture** uses a few components and estimates the weights, means and SDs.
+Sometimes we want to perform inference for populations that are mixtures. Usually we take these to be mixtures of a **certain family** of distributions (Gaussian, binomial, etc).
+
+Some questions:
+
+- How many components? 
+- What are the parameters for the components?
+- For a given observation, which component does it come from?
+
+Hard to do all three. Usually we assume at least one.
 
 ## Two Normals
 
+Suppose we want to model the gamma-ray burst log-T90 as a **mixture** of two normal distributions:
 $$f(x) = p \, \phi(x; \mu_1, \sigma_1^2) + (1 - p) \, \phi(x; \mu_2, \sigma_2^2).$$
 
 - Five parameters: $\bm\theta = (p, \mu_1, \mu_2, \sigma_1, \sigma_2)$.
 - The log-likelihood is a sum of logs of sums:
 $$\ell(\bm\theta) = \sum_{i=1}^n \log\left[ p \, \phi(X_i; \mu_1, \sigma_1^2) + (1 - p) \, \phi(X_i; \mu_2, \sigma_2^2) \right].$$
-- The score equations have no closed form.
+- No closed form for **all parameters simultaneously**.
 
 ## Labels
 
@@ -391,10 +404,13 @@ We do not see the labels. EM fills them in with their expected values.
 
 ## E Step
 
-Given the current $\bm\theta$, the chance that burst $i$ came from component 1 is, by Bayes' rule,
+Bayes' rule:
+$$P(Z = 1 \mid X) = \frac{P(X \mid Z = 1) \, P(Z = 1)}{P(X \mid Z = 1) \, P(Z = 1) + P(X \mid Z = 0) \, P(Z = 0)}$$
+
+Given the current $\bm\theta$, the chance that burst $i$ came from component 1 is
 $$\tau_i = P(Z_i = 1 \mid X_i) = \frac{p \, \phi(X_i; \mu_1, \sigma_1^2)}{p \, \phi(X_i; \mu_1, \sigma_1^2) + (1 - p) \, \phi(X_i; \mu_2, \sigma_2^2)}.$$
 
-- $\tau_i = \E{Z_i \mid X_i}$, the expected label.
+- $\tau_i = \E{Z_i \mid X_i}$, the "expected label", really a probability.
 - E is for **expectation**.
 
 ## M Step
