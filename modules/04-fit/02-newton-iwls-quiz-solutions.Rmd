@@ -1,0 +1,104 @@
+---
+pagetitle: "Quiz 4.2: Newton's Method in k Dimensions and IWLS"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.2**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+Coordinate descent and Newton's method both find the MLE of a model with two
+parameters, $\alpha$ and $\beta$, whose log-likelihood has a long, narrow
+ridge. Coordinate descent takes 65 passes and Newton takes 4 steps. Why?
+
+1. Coordinate descent started farther from the MLE than Newton did.
+1. Newton's steps are cheaper, since it needs no second derivatives.
+1. Newton moves both parameters at once, using the Hessian.
+1. Coordinate descent converges to a different point than Newton.
+
+### Solution
+
+**Answer: 3.** Coordinate descent moves one parameter at a time, and moving
+$\beta$ changes the best $\alpha$, so its path zigzags along the ridge and
+converges linearly. Newton's step uses the Hessian, which includes how the
+two parameters interact, and converges quadratically. Option 1: the
+comparison holds from the same start. Option 2: Newton needs the Hessian of
+second derivatives. Option 4: both reach the MLE.
+
+## Question 2 (1 point)
+
+A generalized linear model for positive outcomes, with its canonical link,
+has $\text{E}(y_i) = \mu_i$ and $\text{Var}(y_i) = \mu_i^2$. IWLS fits it by repeated
+weighted least squares of the working response
+$z_i = \eta_i + (y_i - \mu_i) / w_i$. What is the weight $w_i$?
+
+1. $w_i = \mu_i^2$
+1. $w_i = 1 / \mu_i^2$
+1. $w_i = \mu_i$
+1. $w_i = 2 \mu_i$
+
+### Solution
+
+**Answer: 1.** For a canonical link the weight is the variance of $y_i$ as a
+function of its mean, here $\mu_i^2$. Option 2 inverts it. Option 3 is the
+Poisson weight, where the variance is $\mu_i$. Option 4 is the derivative of
+the variance.
+
+## Question 3 (1 point)
+
+For a normal linear model, $\mu_i = \eta_i$ and $w_i = 1$. IWLS starts from
+any $\boldsymbol\beta$. How many steps does it take to reach the MLE?
+
+1. It depends on how far the start is from the MLE.
+1. About 5, as many as a logistic regression takes.
+1. 2: one to set the weights and one to fit with them.
+1. 1, because the first fit is ordinary least squares.
+
+### Solution
+
+**Answer: 4.** With $\mu_i = \eta_i$ and $w_i = 1$ the working response is
+$z_i = \eta_i + (y_i - \eta_i) = y_i$, so the first step is the least squares
+fit of $y$ on $X$, which is the MLE whatever the start. Options 1 and 2: the
+weights and $z$ do not change from step to step. Option 3: the weights are 1
+from the start.
+
+## Question 4 (1 point)
+
+A logistic regression of a 0/1 outcome $y$ has two predictors: a
+continuous $x$, and an indicator $c$ that is 0 or 1. Every observation with
+$c = 1$ has $y = 1$, so $c$ separates the data. $x$ alone does not. `glm()` returns $\widehat\beta_c = 19.6$ with a
+standard error of 2400. The analyst drops $c$ and refits with $x$ alone.
+What happens?
+
+1. The coefficient of $x$ becomes large, because $x$ now carries the separation.
+1. The MLE exists, and `glm()` returns finite estimates and usual-sized SEs.
+1. The intercept becomes large instead, with a standard error in the thousands.
+1. `glm()` cannot converge, because the model has fewer parameters to fit.
+
+### Solution
+
+**Answer: 2.** The fit with $c$ has no MLE: $\ell$ keeps rising as
+$\beta_c$ grows, and `glm()` stopped where the deviance stopped changing.
+Without $c$ the data are not separated, so $\ell$ has a maximum and Newton
+converges to it. Options 1 and 3: separation comes from a predictor that
+splits the 1s from the 0s, and $x$ alone does not. Option 4: fewer
+parameters do not prevent convergence.
+
+**Rubric.** 1 pt per question, no partial credit.

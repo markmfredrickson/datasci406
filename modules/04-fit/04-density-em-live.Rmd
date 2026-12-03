@@ -1,0 +1,248 @@
+---
+title: "Density Estimation and EM: Through Part D"
+author: "Mark M. Fredrickson (mfredric@umich.edu)"
+institute: "Computational Methods in Statistics and Data Science (DATASCI 406)"
+date: "Module 4: Fit, Session 4"
+output:
+  beamer_presentation:
+    slide_level: 2
+    keep_tex: false
+    includes:
+      in_header: ../preamble.tex
+classoption: "aspectratio=169"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, out.width = "100%")
+options(width = 60, digits = 4)
+set.seed(20261203)
+library(tidyverse)
+```
+
+## Today
+
+| Concept | Project |
+|---|---|
+| kernel density estimates and the bandwidth | D.1(a) |
+| choosing the bandwidth by cross-validation | D.1(b) |
+| the median's standard error from a density | D.2 |
+| normal mixtures and EM | D.3 |
+
+More depth and additional concepts covered in video.
+
+```{r grb-data, include=FALSE}
+grb <- read_csv("../../data/grb.csv", show_col_types = FALSE)
+x <- log10(grb$t90)
+n <- length(x)
+```
+
+## Gamma-Ray Bursts
+
+```{r grb-hist, echo=FALSE, fig.height=1.7, fig.width=6}
+ggplot(tibble(x), aes(x)) +
+  geom_histogram(aes(y = after_stat(density)), binwidth = 0.1,
+                 fill = "gray80", color = "gray40") +
+  labs(x = "log10 T90 (seconds)", y = "density")
+```
+
+Durations of `r format(n, big.mark = ",")` gamma-ray bursts seen by NASA's BATSE, 1991 to 2000. Two peaks: short and long bursts.
+
+## Uses of a Density Estimate
+
+The density $f$ of the durations is unknown. With an estimate $\hat f$ we can:
+
+- **Find structure:** how many peaks, and where? Two kinds of bursts, or three?
+- **Get standard errors:** the sandwich SE of the median needs $f(m)$.
+- **Sort observations:** which kind of burst is each one likely to be?
+- **Simulate:** draw new data sets from $\hat f$ instead of resampling the data.
+
+# Kernel Density Estimation
+
+## Kernel Density Estimator
+
+Put a density $K$, scaled by $h$, at each $X_i$ and average:
+$$\hat f_h(x) = \frac{1}{nh} \sum_{i=1}^n K\left(\frac{x - X_i}{h}\right).$$
+
+- $K$ is the **kernel**. $h$ is the **bandwidth**.
+- With the normal kernel, $\hat f_h$ is a mixture of $N(X_i, h^2)$ densities with weights $1/n$.
+- `density(x, bw = h)` returns $\hat f_h$ on a grid of 512 points.
+
+## Bandwidth
+
+```{r bandwidth, echo=FALSE, fig.height=1.9, fig.width=6}
+hs_show <- c(0.02, 0.15, 0.6)
+map_dfr(hs_show, \(h) {
+  d <- density(x, bw = h)
+  tibble(x = d$x, y = d$y, h = paste("h =", h))
+}) |>
+  ggplot(aes(x, y)) + geom_line() + facet_wrap(~ h) +
+  labs(x = "log10 T90", y = "density")
+```
+
+- Small $h$: a spike at every cluster of bursts.
+- Large $h$: the two peaks merge into one.
+
+##  {.standout}
+
+Complete D.1(a)
+
+# Choosing the Bandwidth
+
+## Leave-One-Out Likelihood
+
+$\sum_i \log \hat f_h(X_i)$ goes to $\infty$ as $h \to 0$, since each $X_i$ sits under its own bump. Leave $X_i$ out:
+$$\text{CV}(h) = \sum_{i=1}^n \log \hat f_{h, -i}(X_i).$$
+
+- Every pair $(i, j)$ enters, so the code builds an $n \times n$ matrix of $K((X_i - X_j)/h)$.
+- `r format(n, big.mark = ",")` bursts: `r round(8 * n^2 / 1e6)` MB. 6,070 cells: `r round(8 * 6070^2 / 1e6)` MB.
+
+## $k$-Fold Cross-Validation
+
+Split the data at random into $k$ folds. Estimate the density from $k - 1$ folds, and score the held-out fold:
+$$\text{CV}_k(h) = \sum_{f=1}^k \sum_{i \in \text{fold } f} \log \hat f_{h,-f}(X_i).$$
+
+- Each matrix is (held-out points) $\times$ (the rest), about $n^2 / k$ entries.
+- Leave-one-out is $k = n$.
+
+```{r cv-bursts, include=FALSE}
+loo_cv <- function(h) {
+  K <- dnorm(outer(x, x, "-"), sd = h)
+  diag(K) <- 0
+  sum(log(rowSums(K) / (n - 1)))
+}
+folds <- sample(rep(1:5, length.out = n))
+cv5 <- function(h) {
+  sum(map_dbl(1:5, \(f) {
+    test <- folds == f
+    sum(log(rowMeans(dnorm(outer(x[test], x[!test], "-"), sd = h))))
+  }))
+}
+h_loo <- optimize(loo_cv, c(0.01, 1), maximum = TRUE)$maximum
+h_cv5 <- optimize(cv5, c(0.01, 1), maximum = TRUE)$maximum
+```
+
+- Bursts: leave-one-out chooses $h = `r round(h_loo, 3)`$, five folds $h = `r round(h_cv5, 3)`$, and `bw.nrd0` $`r round(bw.nrd0(x), 3)`$.
+
+##  {.standout}
+
+Complete D.1(b)
+
+# Using the Estimate
+
+## Median SE from a Density
+
+The sandwich standard error of the sample median $m$, from the root finding lecture:
+$$\text{SE}(m) \approx \frac{1}{2 f(m) \sqrt n}.$$
+
+```{r median-se, include=FALSE}
+m <- median(x)
+f_m <- mean(dnorm(m, x, h_loo))
+boot_m <- map_dbl(1:2000, \(r) median(sample(x, replace = TRUE)))
+smooth_m <- map_dbl(1:2000, \(r) median(sample(x, replace = TRUE) + rnorm(n, sd = h_loo)))
+```
+
+- Plug in $\hat f_h(m)$ for the unknown $f(m)$.
+- Bursts: $\hat f_h(m) = `r round(f_m, 3)`$, so the SE is `r round(1 / (2 * f_m * sqrt(n)), 4)`. The bootstrap gives `r round(sd(boot_m), 4)`.
+
+## Smoothed Bootstrap
+
+$\hat f_h$ is a mixture of $N(X_i, h^2)$ densities with weights $1/n$. To draw from it, resample the $X_i$ and add $N(0, h^2)$ noise.
+
+- Resampling from $\hat f_h$ instead of from the data is the **smoothed bootstrap**.
+- The ordinary bootstrap's medians take `r length(unique(boot_m))` distinct values. The smoothed bootstrap's take `r format(length(unique(smooth_m)), big.mark = ",")`.
+- Bursts: the smoothed bootstrap SE of the median is `r round(sd(smooth_m), 4)`.
+
+## Bootstrap Distributions
+
+```{r boot-plot, echo=FALSE, fig.height=1.8, fig.width=6}
+tibble(median = c(boot_m, smooth_m),
+       method = rep(c("bootstrap", "smoothed bootstrap"), each = 2000)) |>
+  ggplot(aes(median)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 60, fill = "gray70") +
+  stat_function(fun = dnorm, args = list(mean = m, sd = 1 / (2 * f_m * sqrt(n))),
+                color = "red") +
+  facet_wrap(~ method) + labs(x = "median of log10 T90")
+```
+
+```{r med-fhat, include=FALSE}
+med_f <- uniroot(\(t) mean(pnorm(t, x, h_loo)) - 0.5, range(x))$root
+```
+
+- Red: the normal density with mean $m = `r round(m, 3)`$ and the sandwich SE from $\hat f_h(m)$.
+- Bootstrap ($h = 0$): spiky, piled on `r length(unique(boot_m))` values. The variance.
+- Smoothed: shifted to `r round(med_f, 3)`, the median of $\hat f_h$. The bias from $h$.
+
+##  {.standout}
+
+Complete D.2
+
+# Mixtures and EM
+
+## Two Normals
+
+$$f(x) = p_1 \, \phi(x; \mu_1, \sigma_1) + p_2 \, \phi(x; \mu_2, \sigma_2), \qquad p_1 + p_2 = 1.$$
+
+- The log-likelihood is a sum of logs of sums, with no closed-form maximum.
+- If we knew which component each $X_i$ came from, the MLEs would be shares, means and SDs.
+- EM fills in the unknown labels with probabilities.
+
+## E Step
+
+Given the current parameters, Bayes' rule gives the chance that $X_i$ came from component $j$:
+$$\tau_{ij} = \frac{p_j \, \phi(X_i; \mu_j, \sigma_j)}{p_1 \, \phi(X_i; \mu_1, \sigma_1) + p_2 \, \phi(X_i; \mu_2, \sigma_2)}.$$
+
+- Each row of $\tau$ sums to 1.
+
+## M Step
+
+The MLEs with known labels, with each label replaced by $\tau_{ij}$:
+$$p_j = \frac{1}{n} \sum_i \tau_{ij}, \qquad \mu_j = \frac{\sum_i \tau_{ij} X_i}{\sum_i \tau_{ij}}, \qquad \sigma_j^2 = \frac{\sum_i \tau_{ij} (X_i - \mu_j)^2}{\sum_i \tau_{ij}}.$$
+
+- Weighted shares, means and variances.
+- Alternate E and M steps. The log-likelihood never goes down.
+
+```{r em, include=FALSE}
+e_step <- function(x, p, mu, s) {
+  A <- outer(x, seq_along(p), \(xi, j) p[j] * dnorm(xi, mu[j], s[j]))
+  list(tau = A / rowSums(A), ll = sum(log(rowSums(A))))
+}
+m_step <- function(x, tau) {
+  nj <- colSums(tau)
+  mu <- colSums(tau * x) / nj
+  list(p = nj / length(x), mu = mu,
+       s = sqrt(colSums(tau * outer(x, mu, "-")^2) / nj))
+}
+em_mix <- function(x, p, mu, s, tol = 1e-8, maxit = 5000) {
+  ll <- numeric(0)
+  for (k in 1:maxit) {
+    e <- e_step(x, p, mu, s)
+    ll[k] <- e$ll
+    th <- m_step(x, e$tau)
+    p <- th$p; mu <- th$mu; s <- th$s
+    if (k > 1 && ll[k] - ll[k - 1] < tol) break
+  }
+  list(p = p, mu = mu, s = s, ll = ll, tau = e$tau)
+}
+fit <- em_mix(x, p = c(0.5, 0.5), mu = c(0, 1.5), s = c(0.5, 0.5))
+```
+
+## EM on the Bursts
+
+```{r em-plot, echo=FALSE, fig.height=1.7, fig.width=6}
+xg <- seq(-2, 3.2, length.out = 400)
+kde <- density(x, bw = h_loo)
+ggplot() +
+  geom_histogram(aes(x, y = after_stat(density)), binwidth = 0.1,
+                 fill = "gray85", color = "gray60") +
+  geom_line(aes(xg, map_dbl(xg, \(g) sum(fit$p * dnorm(g, fit$mu, fit$s))),
+                color = "mixture"), linewidth = 0.9) +
+  geom_line(aes(kde$x, kde$y, color = "kernel"), linewidth = 0.7) +
+  scale_color_manual(values = c(mixture = "red", kernel = "black")) +
+  labs(x = "log10 T90", y = "density", color = NULL)
+```
+
+From $p = (0.5, 0.5)$, $\mu = (0, 1.5)$, $\sigma = (0.5, 0.5)$: `r length(fit$ll)` iterations to $p_1 = `r round(fit$p[1], 3)`$, $\mu = (`r round(fit$mu[1], 2)`, `r round(fit$mu[2], 2)`)$, $\sigma = (`r round(fit$s[1], 2)`, `r round(fit$s[2], 2)`)$.
+
+##  {.standout}
+
+Complete D.3
