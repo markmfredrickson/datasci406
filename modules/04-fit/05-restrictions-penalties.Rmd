@@ -1,0 +1,573 @@
+---
+title: "Restrictions and Penalties"
+author: "Mark M. Fredrickson (mfredric@umich.edu)"
+institute: "Computational Methods in Statistics and Data Science (DATASCI 406)"
+date: "Module 4: Fit"
+output:
+  beamer_presentation:
+    slide_level: 2
+    keep_tex: false
+    includes:
+      in_header: ../preamble.tex
+classoption: "aspectratio=169"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, out.width = "100%", cache = TRUE)
+options(width = 60, digits = 4)
+set.seed(20261208)
+library(tidyverse)
+library(boot)       # simplex, installed with R
+library(quadprog)   # solve.QP: install.packages("quadprog")
+```
+
+# Restrictions and Penalties
+
+## Fits So Far
+
+- Days 1 to 4: every parameter value is allowed.
+- The fit is where the gradient is zero.
+- Today: some values are ruled out (**restrictions**), or charged for (**penalties**).
+
+## Optimization Problems
+
+$$\text{minimize } f(\bm\theta) \quad \text{subject to } g_i(\bm\theta) \le 0, \;\; i = 1, \ldots, m.$$
+
+- $f$ is the **objective function**. The $g_i$ are the **constraints**, or restrictions.
+- Days 1 to 4: $f$ is a loss or $-\ell$, and $m = 0$.
+
+| Problem | Objective $f$ | Constraints $g_i$ | Example |
+|---|---|---|---|
+| linear program | linear | linear | quantile regression |
+| quadratic program | quadratic | linear | restricted least squares |
+| penalized | $f + \lambda g$ | none | ridge, lasso |
+
+# Linear Programs
+
+## Linear Program
+
+$$\text{minimize } \bm c^T \bm z \quad \text{subject to } \bm A_1 \bm z \le \bm b_1, \;\; \bm A_2 \bm z \ge \bm b_2, \;\; \bm A_3 \bm z = \bm b_3, \;\; \bm z \ge \bm 0.$$
+
+- The objective and every constraint are linear in $\bm z$.
+- To maximize $\bm c^T \bm z$, minimize $-\bm c^T \bm z$.
+- The gradient is $\bm c$, which is never zero, so the minimum is on the boundary.
+
+```{r lp-toy-setup, include=FALSE}
+# diet problem: z1 servings of rice ($2), z2 of beans ($3)
+# minimize f = 2 z1 + 3 z2 subject to 500 z1 + 500 z2 >= 1000 (kcal),
+# 5 z1 + 15 z2 >= 15 (protein, g), z >= 0
+xl <- c(-1, 4.5); yl <- c(-1, 3)
+contours <- tibble(v = seq(-6, 18, by = 1.5))
+feasible <- tibble(z1 = c(0, 0, 1.5, 3, 4.5, 4.5), z2 = c(3, 2, 0.5, 0, 0, 3))
+cons <- tibble(name = c("energy", "protein"),
+               a = c(2, 1), b = c(-1, -1/3), lx = c(-0.4, 3.6))
+toy_base <- ggplot() +
+  geom_hline(yintercept = 0, color = "gray60") +
+  geom_vline(xintercept = 0, color = "gray60") +
+  coord_fixed(xlim = xl, ylim = yl, expand = FALSE) +
+  labs(x = expression("rice servings" ~ z[1]), y = expression("beans" ~ z[2]))
+```
+
+## A Diet Problem
+
+A meal of $z_1$ servings of rice at \$2 and $z_2$ servings of beans at \$3 costs $f(\bm z) = 2 z_1 + 3 z_2$.
+
+```{r lp-toy-loss, echo=FALSE, fig.height=1.9, fig.width=6}
+toy_base +
+  geom_abline(aes(intercept = v / 3, slope = -2 / 3, color = v), data = contours) +
+  annotate("segment", x = 3.5, y = 2.4, xend = 2.95, yend = 1.57,
+           arrow = arrow(length = unit(0.08, "inches")), linewidth = 0.8) +
+  scale_color_viridis_c(name = "cost ($)")
+```
+
+- Each line is a set of meals with the same cost. Cost falls toward $-\bm c$ (arrow).
+- With no constraints, eat less, then negative servings: the cost falls forever.
+
+## Constraints
+
+A serving of rice has 500 kcal and 5 g of protein, beans 500 kcal and 15 g. The meal needs 1000 kcal and 15 g:
+$$\text{energy } 500 z_1 + 500 z_2 \ge 1000, \qquad \text{protein } 5 z_1 + 15 z_2 \ge 15, \qquad z_1, z_2 \ge 0.$$
+
+```{r lp-toy-region, echo=FALSE, fig.height=1.6, fig.width=6}
+toy_base +
+  geom_polygon(aes(z1, z2), data = feasible, fill = "gray80") +
+  geom_abline(aes(intercept = a, slope = b), data = cons, linetype = 2) +
+  annotate("text", x = c(0.55, 3.5), y = c(2.75, 0.6),
+           label = cons$name, parse = TRUE, size = 3)
+```
+
+- The **feasible set** (gray) holds every meal that meets them. It has three corners.
+
+## Cheapest Meal
+
+```{r lp-toy-solution, echo=FALSE, fig.height=1.8, fig.width=6}
+toy_base +
+  geom_polygon(aes(z1, z2), data = feasible, fill = "gray80") +
+  geom_abline(aes(intercept = v / 3, slope = -2 / 3, color = v),
+              data = contours, alpha = 0.5) +
+  geom_abline(intercept = 4.5 / 3, slope = -2 / 3, color = "red",
+              linewidth = 0.9) +
+  annotate("point", 1.5, 0.5, color = "red", size = 2.5) +
+  scale_color_viridis_c(name = "cost ($)")
+```
+
+- Slide a line of equal cost toward $-\bm c$ until it is about to leave the feasible set.
+- Cheapest: 1.5 servings of rice and 0.5 of beans, \$4.50. Rice or beans alone: \$6.
+- Stigler (1945): a year's diet from 77 foods, solved exactly by simplex in 1947.
+
+## Corners
+
+- The optimum of a linear program is at a corner of the feasible set, or along an edge in a tie.
+- The **simplex method**: start at a corner, move along an edge to a better neighboring corner, stop when none is better.
+- A finite number of corners, so it stops.
+- `boot::simplex` implements it. `boot` comes with R.
+
+## From Inequalities to Equalities
+
+We give `simplex` equalities, $\bm A_3 \bm z = \bm b_3$. Subtract a **surplus** $s_i \ge 0$, the amount by which the meal exceeds the minimum, from each $\ge$ constraint:
+$$\begin{aligned}
+500 z_1 + 500 z_2 \ge 1000 \quad &\to \quad 500 z_1 + 500 z_2 - s_1 = 1000 \\
+5 z_1 + 15 z_2 \ge 15 \quad &\to \quad 5 z_1 + 15 z_2 - s_2 = 15
+\end{aligned}$$
+
+- The variables are now $(z_1, z_2, s_1, s_2)$, all $\ge 0$.
+
+## Matrix Form
+
+Each equation is a row of $\bm A_3$, and each variable is a column:
+$$\begin{aligned}
+500 z_1 + 500 z_2 - s_1 &= 1000 \\
+5 z_1 + 15 z_2 - s_2 &= 15
+\end{aligned}
+\quad \Longleftrightarrow \quad
+\underbrace{\begin{pmatrix} 500 & 500 & -1 & 0 \\ 5 & 15 & 0 & -1 \end{pmatrix}}_{\bm A_3}
+\underbrace{\begin{pmatrix} z_1 \\ z_2 \\ s_1 \\ s_2 \end{pmatrix}}_{\bm z}
+= \underbrace{\begin{pmatrix} 1000 \\ 15 \end{pmatrix}}_{\bm b_3}$$
+
+The cost is $2 z_1 + 3 z_2 + 0 s_1 + 0 s_2 = \bm a^T \bm z$, with $\bm a = (2, 3, 0, 0)$.
+
+- A variable missing from an equation, such as $s_2$ in the first, has a 0 in that row.
+- In R, `rbind` builds $\bm A_3$ one row at a time, so each `c(...)` is one equation.
+
+## `simplex`
+
+Variables in the order $(z_1, z_2, s_1, s_2)$. Each surplus costs nothing and has a $-1$ in its own row of $\bm A_3$:
+
+```{r lp-toy}
+lp <- simplex(a = c(2, 3, 0, 0),             # costs: rice, beans, s1, s2
+              A3 = rbind(c(500, 500, -1, 0),  # kcal
+                         c(5, 15, 0, -1)),    # protein (g)
+              b3 = c(1000, 15))
+c(lp$soln, value = lp$value, solved = lp$solved)
+```
+
+- `solved = 1` means optimal. Always check it.
+- `A2`, `b2` for $\ge$ constraints wrongly report this problem infeasible (`solved = -1`).
+
+## Quantile Regression
+
+The pinball loss from module 3 is minimized by the $\tau$ quantile:
+$$\rho_\tau(r) = \begin{cases} \tau \, r & r \ge 0 \\ (\tau - 1) \, r & r < 0. \end{cases}$$
+
+**Quantile regression** models the $\tau$ quantile of $Y$ given $\bm x$ as $\bm x^T \bm \beta$:
+$$\hat{\bm\beta}_\tau = \arg\min_{\bm\beta} \sum_{i=1}^n \rho_\tau(y_i - \bm x_i^T \bm\beta).$$
+
+- $\rho_\tau$ has a corner at 0, so there is no Hessian and no Newton step.
+- $\tau = 0.5$ is median regression, or least absolute deviations.
+
+## As a Linear Program
+
+Split each residual into its positive and negative parts:
+$$y_i - \bm x_i^T \bm\beta = u_i - v_i, \qquad u_i, v_i \ge 0.$$
+
+- The loss becomes $\sum_i \tau u_i + (1 - \tau) v_i$, which is linear.
+- At the optimum one of $u_i$ and $v_i$ is 0, so $\rho_\tau(r_i) = \tau u_i + (1 - \tau) v_i$.
+- `simplex` needs every variable $\ge 0$, so write $\bm\beta = \bm\beta^+ - \bm\beta^-$.
+- $2p + 2n$ variables and $n$ equality restrictions.
+
+## Quantile Regression in R
+
+Variables in the order $(\bm\beta^+, \bm\beta^-, \bm u, \bm v)$:
+
+```{r rq-lp}
+rq_lp <- function(X, y, tau) {
+  n <- nrow(X); p <- ncol(X)
+  cost <- c(rep(0, 2 * p), rep(tau, n), rep(1 - tau, n))
+  A3 <- cbind(X, -X, diag(n), -diag(n))   # X b+ - X b- + u - v = y
+  z <- simplex(cost, A3 = A3, b3 = y)$soln
+  z[1:p] - z[(p + 1):(2 * p)]
+}
+```
+
+`simplex` needs $\bm b_3 \ge \bm 0$. Here $\bm b_3 = \bm y$, and ozone is never negative. A row with $y_i < 0$ could be multiplied by $-1$.
+
+## Ozone and Temperature
+
+```{r ozone}
+aq <- na.omit(airquality[, c("Ozone", "Temp", "Wind")])
+X <- cbind(1, aq$Temp)
+taus <- c(0.1, 0.5, 0.9)
+B <- sapply(taus, \(tau) rq_lp(X, aq$Ozone, tau))
+dimnames(B) <- list(c("intercept", "Temp"), paste("tau =", taus))
+cbind(B, OLS = coef(lm(Ozone ~ Temp, data = aq)))
+```
+
+## Quantile Lines
+
+```{r ozone-plot, echo=FALSE, fig.height=2, fig.width=6}
+qlines <- tibble(tau = factor(taus), a = B[1, ], b = B[2, ])
+ggplot(aq, aes(Temp, Ozone)) + geom_point(size = 0.8, alpha = 0.6) +
+  geom_abline(aes(intercept = a, slope = b, color = tau), data = qlines,
+              linewidth = 0.8) +
+  labs(x = "temperature (F)", y = "ozone (ppb)", color = expression(tau))
+```
+
+- The 0.9 line rises `r round(B[2, 3] / B[2, 1], 1)` times as fast as the 0.1 line.
+- The spread of ozone grows with temperature, which one mean line cannot show.
+
+## Corner Solutions
+
+```{r rq-zero}
+r_med <- aq$Ozone - X %*% B[, 2]
+sum(abs(r_med) < 1e-8)
+```
+
+- At a corner of this linear program, at least $p$ residuals are exactly 0.
+- The median line passes through `r sum(abs(r_med) < 1e-8)` of the `r nrow(aq)` days.
+
+# Quadratic Programs
+
+## Quadratic Program
+
+$$\text{minimize } \tfrac12 \bm\beta^T \bm D \bm\beta - \bm d^T \bm\beta \quad \text{subject to } \bm A^T \bm\beta \ge \bm b.$$
+
+- Quadratic objective, linear restrictions.
+- $\bm D$ is positive definite, so with no restrictions the minimum is $\bm D^{-1} \bm d$.
+- Each column of $\bm A$ is one restriction. The first `meq` can be equalities.
+
+## Least Squares as a Quadratic Program
+
+$$\tfrac12 \|\bm y - \bm X \bm\beta\|^2 = \tfrac12 \bm\beta^T (\bm X^T \bm X) \bm\beta - (\bm X^T \bm y)^T \bm\beta + \tfrac12 \bm y^T \bm y.$$
+
+- $\bm D = \bm X^T \bm X$ and $\bm d = \bm X^T \bm y$. The last term does not involve $\bm\beta$.
+- With no restrictions: $\hat{\bm\beta} = (\bm X^T \bm X)^{-1} \bm X^T \bm y$, ordinary least squares.
+
+## Restricted Least Squares
+
+The same $\bm D$ and $\bm d$, with different $\bm A$ and $\bm b$:
+
+- $\beta_j \ge 0$: **non-negative least squares**.
+- $\sum_j \beta_j = 1$ and $\beta_j \ge 0$: weights or proportions.
+- $\beta_1 \le \beta_2 \le \cdots \le \beta_k$: means that never decrease.
+
+## `solve.QP`
+
+From the `quadprog` package:
+
+```{r qp-call, eval=FALSE}
+solve.QP(Dmat, dvec, Amat, bvec, meq = 0)
+```
+
+- Minimizes $\tfrac12 \bm\beta^T \bm D \bm\beta - \bm d^T \bm\beta$ subject to `t(Amat) %*% b >= bvec`.
+- The first `meq` restrictions hold with equality.
+- Returns `$solution`, `$value`, and `$iact`, the restrictions that hold with equality.
+
+## Non-Negative Least Squares
+
+Ozone on standardized temperature and wind, with both slopes restricted to be $\ge 0$:
+
+```{r nnls}
+Xs <- scale(cbind(Temp = aq$Temp, Wind = aq$Wind))
+yo <- aq$Ozone - mean(aq$Ozone)
+D <- crossprod(Xs); d <- crossprod(Xs, yo)
+round(rbind(OLS = drop(solve(D, d)),
+            NNLS = solve.QP(D, d, Amat = diag(2), bvec = c(0, 0))$solution), 3)
+```
+
+## Where the Solution Lands
+
+```{r nnls-plot, echo=FALSE, fig.height=2.1, fig.width=6}
+b_ols <- drop(solve(D, d))
+b_nn <- solve.QP(D, d, diag(2), c(0, 0))$solution
+grid <- expand_grid(b1 = seq(-5, 25, length.out = 150),
+                    b2 = seq(-15, 8, length.out = 150)) |>
+  mutate(sse = map2_dbl(b1, b2, \(u, v) sum((yo - Xs %*% c(u, v))^2)))
+ggplot(grid, aes(b1, b2)) +
+  annotate("rect", xmin = 0, xmax = 25, ymin = 0, ymax = 8, fill = "gray85") +
+  geom_contour(aes(z = sse), bins = 12, color = "gray50") +
+  annotate("point", b_ols[1], b_ols[2], color = "black", size = 2) +
+  annotate("point", b_nn[1], b_nn[2], color = "red", size = 2.5) +
+  coord_fixed() + labs(x = "Temp slope", y = "Wind slope")
+```
+
+- Black: least squares, outside the gray region. Red: the lowest contour that touches the region.
+- When least squares breaks a restriction, the solution is on the boundary: here the wind slope is 0.
+
+## Monotone Means
+
+Ozone should not fall as the temperature rises. Fit one mean per temperature, in order:
+$$\text{minimize } \sum_{i=1}^n (y_i - \beta_{t(i)})^2 \quad \text{subject to } \beta_1 \le \beta_2 \le \cdots \le \beta_k,$$
+with $t(i)$ the index of day $i$'s temperature.
+
+- $\bm X$ has one indicator column per temperature, so $\bm X^T \bm X$ is diagonal: the count at each temperature.
+- Restriction $j$ is $\beta_{j+1} - \beta_j \ge 0$, a column of $\bm A$ with $-1$ and $1$.
+- This is **isotonic regression**. Base R's `isoreg` fits it with a special-purpose algorithm.
+
+## Monotone Means in R
+
+```{r isotonic}
+temps <- sort(unique(aq$Temp)); k <- length(temps)
+G <- outer(aq$Temp, temps, "==") * 1        # one column per temperature
+A <- matrix(0, k, k - 1)
+A[cbind(1:(k - 1), 1:(k - 1))] <- -1
+A[cbind(2:k, 1:(k - 1))] <- 1
+iso <- solve.QP(crossprod(G), crossprod(G, aq$Ozone), A, rep(0, k - 1))
+ir <- isoreg(aq$Temp, aq$Ozone)
+max(abs(iso$solution[match(sort(aq$Temp), temps)] - ir$yf))
+```
+
+## Monotone Fit
+
+```{r isotonic-plot, echo=FALSE, fig.height=2, fig.width=6}
+means <- tibble(Temp = temps, mean = tapply(aq$Ozone, aq$Temp, mean),
+                fit = iso$solution)
+ggplot(means, aes(Temp)) +
+  geom_point(aes(y = Ozone), data = aq, size = 0.6, color = "gray60") +
+  geom_point(aes(y = mean), shape = 1) +
+  geom_step(aes(y = fit), color = "red", linewidth = 0.8) +
+  labs(x = "temperature (F)", y = "ozone (ppb)")
+```
+
+- Circles: the mean at each of the `r k` temperatures. Red: the monotone fit.
+- `r length(iso$iact)` of the `r k - 1` restrictions hold with equality, which pools neighboring temperatures into `r length(unique(round(iso$solution, 6)))` levels.
+
+# From Restrictions to Penalties
+
+## Ozone and Weather
+
+Log ozone on temperature, wind and sunlight that day and on each of the three days before:
+
+```{r weather}
+lagged <- \(v, k) c(rep(NA, k), head(v, -k))   # the value k days earlier
+wx <- with(airquality,
+           tibble(lo = log(Ozone), Temp, Wind, Solar = Solar.R))
+for (k in 1:3) for (v in c("Temp", "Wind", "Solar"))
+  wx[[paste0(v, k)]] <- lagged(wx[[v]], k)    # Temp1: yesterday
+wx <- na.omit(wx)
+Xw <- scale(as.matrix(wx[, -1]))                # standardized
+yw <- wx$lo - mean(wx$lo)                       # centered
+n <- nrow(Xw); p <- ncol(Xw)                    # 96 days, 12 predictors
+```
+
+- Centering $y$ and standardizing $\bm X$ removes the intercept and puts every slope on one scale.
+
+## Least Squares
+
+```{r weather-ols}
+ols <- lm(yw ~ Xw - 1)
+round(summary(ols)$coefficients[c("XwTemp", "XwTemp1"), ], 3)
+cor(wx$Temp, wx$Temp1)
+```
+
+- Today's and yesterday's temperatures are correlated, and least squares gives yesterday's a negative slope with as large a standard error as today's.
+- `r p` slopes from `r n` days. With $p > n$, $\bm X^T \bm X$ has no inverse and least squares has no unique answer.
+
+## Restricting the Size
+
+Restrict how large the slopes can be. The **lasso**:
+$$\text{minimize } \tfrac12 \|\bm y - \bm X \bm\beta\|^2 \quad \text{subject to } \sum_j |\beta_j| \le t.$$
+
+- Large $t$: least squares. $t = 0$: every slope is 0.
+- In between, the slopes are pulled toward 0, which adds bias and removes variance.
+- The lasso restriction is linear once $\bm\beta = \bm\beta^+ - \bm\beta^-$, so the lasso is a quadratic program.
+
+## Lasso Restriction
+
+Log ozone on `Temp` and `Temp1` alone, with $t = 0.3$:
+
+```{r geometry, echo=FALSE, fig.height=1.9, fig.width=6}
+lasso_qp <- function(X, y, t) {
+  p <- ncol(X); XtX <- crossprod(X); Xty <- crossprod(X, y)
+  D <- rbind(cbind(XtX, -XtX), cbind(-XtX, XtX)) + diag(1e-8, 2 * p)
+  A <- cbind(-1, diag(2 * p))     # the size restriction, then all >= 0
+  z <- solve.QP(D, c(Xty, -Xty), A, c(-t, rep(0, 2 * p)))$solution
+  z[1:p] - z[(p + 1):(2 * p)]
+}
+X2 <- Xw[, c("Temp", "Temp1")]
+b2_ols <- drop(solve(crossprod(X2), crossprod(X2, yw)))
+t2 <- 0.3
+b2_lasso <- lasso_qp(X2, yw, t2)
+grid2 <- expand_grid(b1 = seq(-0.4, 0.9, length.out = 150),
+                     b2 = seq(-0.45, 0.45, length.out = 150)) |>
+  mutate(sse = map2_dbl(b1, b2, \(u, v) sum((yw - X2 %*% c(u, v))^2)))
+diamond <- tibble(b1 = c(t2, 0, -t2, 0), b2 = c(0, t2, 0, -t2))
+geo_lasso <- ggplot(grid2, aes(b1, b2)) +
+  geom_polygon(data = diamond, fill = "steelblue", alpha = 0.25) +
+  geom_contour(aes(z = sse), bins = 15, color = "gray60") +
+  annotate("point", b2_ols[1], b2_ols[2], size = 2) +
+  annotate("point", b2_lasso[1], b2_lasso[2], color = "steelblue", size = 2.5) +
+  coord_fixed() + labs(x = "Temp slope", y = "Temp1 slope")
+geo_lasso
+```
+
+- The contours are long and thin because `Temp` and `Temp1` are correlated. The black point is least squares.
+- The lasso fit $(`r round(b2_lasso[1], 3)`, `r round(b2_lasso[2], 3)`)$ is at a corner, so the slope of `Temp1` is exactly 0.
+
+## Penalty Form
+
+Move the restriction into the objective, as with a Lagrange multiplier:
+$$\text{minimize } \tfrac12 \|\bm y - \bm X \bm\beta\|^2 + \lambda \sum_j |\beta_j|.$$
+
+- For each $t$ there is a $\lambda \ge 0$ with the same solution, and the reverse.
+- $\lambda = 0$ is least squares. A large $\lambda$ sets every slope to 0.
+- No restrictions are left, so this is an ordinary minimization again.
+- But $|\beta_j|$ has a corner at 0, like the pinball loss.
+
+## Lasso Path
+
+```{r lasso-path, echo=FALSE, fig.height=1.8, fig.width=6}
+soft <- function(z, lambda) sign(z) * pmax(abs(z) - lambda, 0)
+soft <- function(z, lambda) sign(z) * pmax(abs(z) - lambda, 0)
+lasso_cd <- function(X, y, lambda, b = rep(0, ncol(X)),
+                     tol = 1e-8, maxit = 1000) {
+  s <- colSums(X^2); r <- drop(y - X %*% b)   # r = y - X b
+  for (it in 1:maxit) {
+    b_old <- b
+    for (j in seq_along(b)) {
+      b[j] <- soft(sum(X[, j] * r) + s[j] * b[j], lambda) / s[j]
+      r <- r - X[, j] * (b[j] - b_old[j])
+    }
+    if (max(abs(b - b_old)) < tol) break
+  }
+  b
+}
+lam_max <- max(abs(crossprod(Xw, yw)))
+lams <- lam_max * 10^seq(0, -3, length.out = 60)
+lpath <- map_dfr(lams, \(l) tibble(lambda = l, var = colnames(Xw),
+                                    b = lasso_cd(Xw, yw, l)))
+ggplot(lpath, aes(lambda, b, group = var)) +
+  geom_line(color = "gray50") +
+  geom_line(data = \(d) filter(d, var %in% c("Temp", "Temp1")),
+            aes(color = var), linewidth = 0.9) +
+  scale_x_log10() + labs(x = expression(lambda), y = "slope", color = NULL)
+```
+
+- Above $\lambda_{\max} = \max_j |\bm x_j^T \bm y| = `r round(lam_max, 2)`$ every slope is 0.
+- Slopes enter one at a time as $\lambda$ falls. `Temp` enters first and `Temp1` second to last.
+- There is no closed form. Coordinate descent, which updates one slope at a time, computed this path. A quadratic program solver also works.
+
+## Ridge Regression
+
+$$\text{minimize } \tfrac12 \|\bm y - \bm X \bm\beta\|^2 + \tfrac{\lambda}{2} \sum_j \beta_j^2 \quad \Rightarrow \quad (\bm X^T \bm X + \lambda \bm I) \hat{\bm\beta} = \bm X^T \bm y.$$
+
+- Smooth, so set the gradient to zero: one linear solve.
+- $\bm X^T \bm X + \lambda \bm I$ has an inverse for any $\lambda > 0$, even when $p > n$.
+- Slopes shrink toward 0 but are never exactly 0.
+- Separation (day 2): a ridge penalty on a logistic regression keeps the coefficients finite.
+- As a restriction, $\sum_j \beta_j^2 \le t^2$: a disk in place of the lasso's diamond.
+
+## Diamond and Disk
+
+```{r geometry-ridge, echo=FALSE, fig.height=2.1, fig.width=6}
+ridge_b <- \(X, y, lambda) drop(solve(crossprod(X) + diag(lambda, ncol(X)),
+                                      crossprod(X, y)))
+lam2 <- uniroot(\(l) sqrt(sum(ridge_b(X2, yw, l)^2)) - t2, c(0, 1e4))$root
+b2_ridge <- ridge_b(X2, yw, lam2)
+circle <- tibble(a = seq(0, 2 * pi, length.out = 200),
+                 b1 = t2 * cos(a), b2 = t2 * sin(a))
+geo_lasso +
+  geom_path(data = circle, color = "darkorange", linewidth = 0.8) +
+  annotate("point", b2_ridge[1], b2_ridge[2], color = "darkorange", size = 2.5)
+```
+
+- Lasso (blue diamond): $(`r round(b2_lasso[1], 3)`, `r round(b2_lasso[2], 3)`)$, at a corner. Ridge (orange disk): $(`r round(b2_ridge[1], 3)`, `r round(b2_ridge[2], 3)`)$, split between the two.
+- A disk has no corners, so ridge sets no slope to exactly 0.
+
+## Ridge Path
+
+```{r ridge-path, echo=FALSE, fig.height=2, fig.width=6}
+lams_r <- 10^seq(-2, 3, length.out = 60)
+rpath <- map_dfr(lams_r, \(l) tibble(lambda = l, var = colnames(Xw),
+                                      b = ridge_b(Xw, yw, l)))
+ggplot(rpath, aes(lambda, b, group = var)) +
+  geom_line(color = "gray50") +
+  geom_line(data = \(d) filter(d, var %in% c("Temp", "Temp1")),
+            aes(color = var), linewidth = 0.9) +
+  scale_x_log10() + labs(x = expression(lambda), y = "slope", color = NULL)
+```
+
+As $\lambda$ grows, the slope of `Temp1` turns positive and moves toward that of `Temp`: ridge shares a slope between correlated predictors.
+
+# Elastic Net
+
+## `glmnet`
+
+The **elastic net** mixes the two penalties, with $0 \le \alpha \le 1$:
+$$\text{minimize } \tfrac{1}{2n} \|\bm y - \bm X \bm\beta\|^2 + \lambda \Big( \alpha \sum_j |\beta_j| + \tfrac{1 - \alpha}{2} \sum_j \beta_j^2 \Big).$$
+
+- `alpha = 1` is the lasso and `alpha = 0` is ridge.
+- `glmnet` fits a path of $\lambda$ by coordinate descent, with an intercept, after standardizing $\bm X$ itself.
+- It divides the squared error by $n$, so its $\lambda$ is on a scale $n$ times smaller than ours.
+
+```{r glmnet-fit, message=FALSE}
+library(glmnet)   # install.packages("glmnet")
+fit <- glmnet(Xw, wx$lo, alpha = 1)
+```
+
+## Cross-Validation
+
+`cv.glmnet` chooses $\lambda$ by cross-validation:
+
+```{r glmnet-cv}
+folds <- sample(rep(1:5, length.out = n))
+cv <- cv.glmnet(Xw, wx$lo, alpha = 1, foldid = folds)
+b_cv <- coef(cv, s = "lambda.min")[, 1]   # intercept, then slopes
+signif(b_cv[b_cv != 0], 2)
+```
+
+- At `lambda.min` = `r signif(cv$lambda.min, 2)` the lasso keeps `r sum(b_cv[-1] != 0)` of the `r p` predictors.
+
+## Cross-Validation Error
+
+```{r glmnet-cv-plot, echo=FALSE, fig.height=1.8, fig.width=6}
+tibble(lambda = cv$lambda, cvm = cv$cvm, sd = cv$cvsd) |>
+  ggplot(aes(lambda, cvm)) +
+  geom_errorbar(aes(ymin = cvm - sd, ymax = cvm + sd), color = "gray70") +
+  geom_point(size = 0.8) +
+  geom_vline(xintercept = cv$lambda.min, linetype = 2) + scale_x_log10() +
+  labs(x = expression(lambda), y = "CV MSE")
+```
+
+- Each point is the mean squared error of prediction over five folds, with $\pm 1$ standard error.
+- Near least squares (left): `r round(tail(cv$cvm, 1), 3)`. At `lambda.min` (dashed): `r round(min(cv$cvm), 3)`.
+
+## Lasso, Ridge or Both
+
+The same folds for each $\alpha$:
+
+```{r glmnet-alpha}
+map_dfr(c(1, 0.5, 0), \(a) {
+  cv_a <- cv.glmnet(Xw, wx$lo, alpha = a, foldid = folds)
+  data.frame(alpha = a, lambda = cv_a$lambda.min, cv_mse = min(cv_a$cvm),
+             kept = sum(coef(cv_a, s = "lambda.min")[-1] != 0))
+})
+```
+
+- Ridge keeps every predictor. The lasso and the elastic net set some slopes to 0.
+
+## Software
+
+- `glmnet`: also logistic and Poisson models, with `family = "binomial"` or `"poisson"`.
+- `quantreg::rq`: quantile regression, by a linear program.
+- `quadprog::solve.QP`: quadratic programs. `CVXR` states a general problem in R and picks a solver.
+
+# Summary
+
+## Summary
+
+- A linear program has its optimum at a corner. The simplex method walks between corners.
+- Quantile regression is a linear program: split each residual into positive and negative parts.
+- Least squares is a quadratic program with $\bm D = \bm X^T \bm X$ and $\bm d = \bm X^T \bm y$. Restrictions change only $\bm A$ and $\bm b$.
+- A restriction on $\sum_j |\beta_j|$ or $\sum_j \beta_j^2$ is equivalent to a penalty $\lambda$.
+- Ridge has a closed form. The lasso sets slopes to exactly 0.
+- `glmnet` fits the lasso, ridge and the elastic net, and `cv.glmnet` chooses $\lambda$ by cross-validation.
