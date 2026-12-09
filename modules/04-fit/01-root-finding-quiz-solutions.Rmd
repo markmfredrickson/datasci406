@@ -26,21 +26,20 @@ Each question is worth 1 point. Circle one answer for each.
 
 Bisection finds the root of a continuous function $g$ from the bracket
 $[1, 20]$, stopping when the bracket is narrower than $10^{-8}$. It takes 31
-steps and finds $g(10) = 0$. Which change makes it take more steps?
+steps. Which change makes it take more steps?
 
 1. Replacing $g$ with $10\,g$, which has the same root as $g$.
-1. Replacing $g$ with a function $h$ where $|g'(x)| > |h'(x)|$ and $h$ has the same root.
-1. Starting from the bracket $[1, 39]$.
-1. Starting from the bracket $[5, 15]$.
+1. Replacing $g$ with a steeper function that has the same root.
+1. Starting from the bracket $[1, 39]$, which is twice as wide.
+1. Moving the root of $g$ closer to the middle of the bracket.
 
 ### Solution
 
 **Answer: 3.** Each step halves the bracket, so the number of steps is
 $\lceil \log_2((b - a) / \epsilon) \rceil$. It depends on the width of the
-bracket and the tolerance, and on nothing else. $[1, 39]$ is twice as wide
-as $[1, 20]$, so it takes one more step. Option 4: $[5, 15]$ is narrower, so
-it takes fewer steps. Options 1 and 2 change $g$ but not its root, and
-bisection uses only the sign of $g$ at each midpoint, not its slope.
+bracket and the tolerance, and on nothing else. Doubling the width adds one
+step. Options 1, 2 and 4 change $g$ or its root, and bisection uses only the
+sign of $g$ at each midpoint.
 
 ## Question 2 (1 point)
 
@@ -52,7 +51,7 @@ $e_k = |\alpha_k - \hat\alpha|$ at four consecutive steps are
 | Method A | $10^{-1}$ | $10^{-2}$ | $10^{-3}$ | $10^{-4}$ |
 | Method B | $10^{-1}$ | $10^{-2}$ | $10^{-4}$ | $10^{-8}$ |
 
-Remember, $10^{-a} = \frac{1}{10^a}$. Which describes their convergence?
+Which describes their convergence?
 
 1. A is linear and B is quadratic.
 1. A is quadratic and B is linear.
@@ -70,24 +69,22 @@ quadratic one doubles them, and each method here does only one of the two.
 ## Question 3 (1 point)
 
 Newton's method is used to find the shape $\alpha > 0$ of a gamma
-distribution, with $g(\alpha) = \log \alpha - \text{digamma}(\alpha) - c$.
-It starts at $\alpha_0 = 4$, where $g(4) = -0.2$ and $g'(4) = -0.04$. What
-is $\alpha_1$, and what happens next?
+distribution. It is started far to the right of the root, where $g$ is
+nearly flat. What goes wrong?
 
-1. $\alpha_1 = 9$, so the method moves away from the root and diverges.
-1. $\alpha_1 = 3.8$, so each step is short and convergence is slow.
-1. $\alpha_1 = -1$, and the method continues from there to the root.
-1. $\alpha_1 = -1$, so $\log \alpha_1$ is undefined and every later iterate
-   is `NaN`.
+1. $g$ is near 0 there, so the method stops at once and returns the start.
+1. The tangent is steep there, so each step is tiny and convergence is slow.
+1. $g$ does not change sign there, so the method cannot find a bracket.
+1. $g'$ is near 0 there, so the step is long and can land at $\alpha \le 0$.
 
 ### Solution
 
-**Answer: 4.** $\alpha_1 = \alpha_0 - g(\alpha_0) / g'(\alpha_0) = 4 -
-(-0.2) / (-0.04) = 4 - 5 = -1$. Where $g$ is nearly flat, $g'$ is small and
-the step is long, here long enough to leave the parameter space $\alpha > 0$.
-Step halving shortens the step until it stays inside. Option 1 adds the step
-instead of subtracting it. Option 2 divides $g'$ by $g$. Option 3: Newton's
-method has no guard, and $g(-1)$ is undefined, so it cannot continue.
+**Answer: 4.** The Newton step is $-g(\alpha) / g'(\alpha)$. Where $g$ is
+flat, $g'$ is small and the step is long. If it passes 0, $\log \alpha$ is
+undefined and every later iterate is `NaN`. Step halving shortens the step
+until it stays in the parameter space. Option 1: a flat $g$ need not be near
+0. Option 2: a flat $g$ has a shallow tangent, not a steep one. Option 3:
+Newton's method does not use a bracket.
 
 ## Question 4 (1 point)
 
