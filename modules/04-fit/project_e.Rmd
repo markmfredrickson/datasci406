@@ -1,0 +1,194 @@
+---
+title: "Module 4 Project, Part E: Restrictions and Penalties"
+author: "Your Name, Your Uniqname"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+set.seed(20261208)
+library(tidyverse)
+library(boot)       # simplex, installed with R
+library(quadprog)   # solve.QP: install.packages("quadprog")
+library(glmnet)     # the lasso: install.packages("glmnet")
+```
+
+# Directions
+
+The project has 5 parts, one for each topic day of Module 4 - Fit, each in its own file. This is Part E. Complete each question, including the appropriate output.
+This document will be used on the exam. For any question make sure to display any requested output. If you use any AI assistance in implementing the R code, be prepared to explain how the implementation works.
+
+Fill in the code chunk after each direction, then delete its `eval = FALSE` so it runs. The chunks start with `eval = FALSE` so the file knits before you begin.
+
+Helpful hint: remember to knit the document periodically to make sure the project can be knit prior to printing out your paper copy before the exam.
+
+# Data
+
+Column definitions are in [The Data](project-data.html) (`project-data.Rmd`).
+Reading `brain_cells` takes several seconds, and `brain_genes` a few more.
+
+```{r brain}
+cells <- read.csv("../../data/brain_cells.csv.gz")
+b1 <- cells[cells$batch == 1, ]
+b2 <- cells[cells$batch == 2, ]
+markers <- names(cells)[8:37]   # the 30 marker genes
+```
+
+# Part E
+
+## E.1
+
+A lab will measure gene expression in the cells of a new brain sample and
+can use two protocols. A **droplet** protocol is cheap to prepare for each
+cell; a **plate** protocol costs more but counts more molecules in each
+cell. The numbers are made up.
+
+| per 1,000 cells | droplet | plate |
+|---|---:|---:|
+| prep cost | \$1,000 | \$10,000 |
+| sequencing reads | 100 million | 200 million |
+| molecules counted | 5 million | 20 million |
+
+The lab has \$50,000 for prep. Sequencing is booked separately: the lab
+has one run of the sequencer, which produces 4,000 million reads, and each
+cell needs reads to count its molecules. The lab wants to count as many
+molecules as it can.
+
+(a) Let $z_1$ and $z_2$ be the thousands of cells run by droplet and by
+plate. Write the objective and the two constraints, and solve the linear
+program with `simplex`. It takes $\le$ constraints as `A1` and `b1`, and
+`maxi = TRUE` maximizes. How many cells should the lab run with each
+protocol, and how many molecules does it count? Is all the money and all
+the sequencing used? `$slack` gives the unused amount of each $\le$
+constraint.
+
+```{r e1-a, eval = FALSE}
+# b1 holds batch 1 (Data), so give the right-hand sides another name
+
+```
+
+(b) The lab also needs at least 2,000 plate cells, for full-length
+transcripts. Write this constraint as an equality with a surplus variable,
+as in the lecture, and solve again. How many cells of each, and how many
+molecules, now? Which resource is left over, and how much of it?
+
+```{r e1-b, eval = FALSE}
+
+```
+
+## E.2
+
+A tissue sample measured as a whole gives one count per gene for all of
+its cells together. **Deconvolution** estimates what share of the sample
+came from each type of cell. Here the sample is a pool of 200 cells of
+batch 2, so the answer is known.
+
+Column $j$ of the **signature matrix** $\boldsymbol S$ is cluster $j$'s profile in
+batch 1: its total molecules of each of the 30 markers per 10,000 molecules
+counted in the cluster. A pool's profile $\boldsymbol y$ is computed the same way.
+If the clusters have the same profiles in both batches, then
+$\boldsymbol y \approx \boldsymbol S \boldsymbol w$, where $w_j$ is the share of the pool's
+molecules that came from cluster $j$.
+
+```{r e2-data}
+profile <- function(d) 1e4 * colSums(d[, markers]) / sum(d$library)
+S <- sapply(split(b1, b1$kmeans10), profile)   # 30 genes by 10 clusters
+true_w <- function(d) {                          # share of the pool's molecules
+  w <- tapply(d$library, factor(d$kmeans10, levels = 1:10), sum)
+  w[is.na(w)] <- 0
+  w / sum(w)
+}
+pool <- b2[sample(nrow(b2), 200), ]
+y2 <- profile(pool)
+```
+
+(a) Estimate $\boldsymbol w$ for `pool` by least squares with no restrictions, and
+with the restrictions $\sum_j w_j = 1$ and $w_j \ge 0$, using `solve.QP`.
+The objective is $\frac12 \|\boldsymbol y - \boldsymbol S \boldsymbol w\|^2$, so
+$\boldsymbol D = \boldsymbol S^T \boldsymbol S$ and $\boldsymbol d = \boldsymbol S^T \boldsymbol y$; with `meq = 1`, the
+first column of `Amat` is the equality. Print both estimates beside
+`true_w(pool)`. Do the unrestricted weights make sense as shares?
+
+```{r e2-a, eval = FALSE}
+
+```
+
+(b) Repeat (a) for 100 pools of 200 cells each. For each method, report
+the root mean squared error of $\widehat{\boldsymbol w}$ against the true shares,
+averaged over the pools, and for least squares with no restrictions, the
+share of pools with at least one negative weight.
+
+```{r e2-b, eval = FALSE}
+
+```
+
+## E.3
+
+`Fabp7` marks radial glia (Part D). Which genes predict how much `Fabp7`
+a cell has? `brain_genes` has 2,000 genes for 20,000 cells. Use the cells
+with at least one `Fabp7` molecule, the response
+$y = \log(1 + 10^4 \times \texttt{Fabp7} / \texttt{library})$, and as
+predictors the same transform of the 400 other genes whose transformed
+values vary most. Fit on 250 cells, so there are more predictors than
+cells, and keep the rest to test.
+
+```{r e3-data}
+genes <- read.csv("../../data/brain_genes.csv.gz")
+genes <- genes[genes$Fabp7 > 0, ]
+gene_cols <- setdiff(names(genes), c("cell", "batch", "library", "graph", "kmeans10"))
+E <- log1p(1e4 * as.matrix(genes[, gene_cols]) / genes$library)
+y3 <- E[, "Fabp7"]
+others <- setdiff(gene_cols, "Fabp7")
+top <- names(sort(apply(E[, others], 2, sd), decreasing = TRUE))[1:400]
+idx <- sample(nrow(E))
+train <- idx[1:250]; train2 <- idx[251:500]; test <- idx[-(1:500)]
+standardize <- function(rows) {    # center and scale with these rows only
+  X <- E[rows, top]; m <- colMeans(X); s <- apply(X, 2, sd)
+  keep <- s > 0                    # drop genes absent from these rows
+  list(Z = scale(X[, keep], m[keep], s[keep]), m = m[keep], s = s[keep],
+       y = y3[rows] - mean(y3[rows]), ybar = mean(y3[rows]))
+}
+tr <- standardize(train)
+dim(tr$Z)
+```
+
+`glmnet` fits the lasso, as in the lecture.
+
+(a) Fit least squares with `lm(tr$y ~ tr$Z)`. How many coefficients are
+`NA`, and what is the residual sum of squares? Why?
+
+```{r e3-a, eval = FALSE}
+
+```
+
+(b) Choose $\lambda$ by 5-fold cross-validation on the 250 training cells
+with `cv.glmnet`, passing it `foldid = folds`. Plot the cross-validation
+error against $\lambda$. At `lambda.min`, how many genes are kept? Print
+the 10 largest positive coefficients and the 5 most negative.
+
+```{r e3-b, eval = FALSE}
+folds <- sample(rep(1:5, length.out = length(train)))
+
+```
+
+(c) Predict $y$ for the test cells with `predict`. Standardize them with
+the training cells' means and SDs (`tr$m`, `tr$s`), and add back `tr$ybar`. Compare the
+test mean squared error with that of predicting `tr$ybar` for every cell.
+
+```{r e3-c, eval = FALSE}
+
+```
+
+(d) Fit the lasso at the same $\lambda$ on the second set of 250 cells,
+`train2`, with `glmnet(..., lambda = )`. How many genes does each fit keep, and how many do both keep?
+Which genes are kept by both? Compute the second fit's predictions for
+the test cells, and their correlation with the first fit's. Why might two
+samples from the same cells keep such different genes?
+
+```{r e3-d, eval = FALSE}
+tr2 <- standardize(train2)
+
+```
+

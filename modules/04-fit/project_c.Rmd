@@ -1,0 +1,211 @@
+---
+title: "Module 4 Project, Part C: General Optimization"
+author: "Your Name, Your Uniqname"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+set.seed(20261201)
+library(tidyverse)
+```
+
+# Directions
+
+The project has 5 parts, one for each topic day of Module 4 - Fit, each in its own file. This is Part C. Complete each question, including the appropriate output.
+This document will be used on the exam. For any question make sure to display any requested output. If you use any AI assistance in implementing the R code, be prepared to explain how the implementation works.
+
+Fill in the code chunk after each direction, then delete its `eval = FALSE` so it runs. The chunks start with `eval = FALSE` so the file knits before you begin.
+
+Helpful hint: remember to knit the document periodically to make sure the project can be knit prior to printing out your paper copy before the exam.
+
+# Data
+
+Column definitions are in [The Data](project-data.html) (`project-data.Rmd`).
+Reading `brain_cells` takes several seconds.
+
+```{r brain}
+cells <- read.csv("../../data/brain_cells.csv.gz")
+b1 <- cells[cells$batch == 1, ]
+```
+
+C.1, C.2 and C.4 fit the model of B.1 again: the count of `Neurod6` in the
+cells of batch 1 in k-means cluster 1, by Poisson regression on the log
+library size.
+
+```{r neurons}
+neurons <- b1[b1$kmeans10 == 1, ]
+y <- neurons$Neurod6
+x <- log(neurons$library)
+X <- cbind(1, x)
+bhat <- coef(glm(y ~ x, family = poisson))   # the estimate from B.1
+bhat
+```
+
+# Part C
+
+## C.1
+
+Gradient descent minimizes a loss. For B.1's model the loss is the average
+negative log-likelihood, leaving out the terms that do not involve $\beta$:
+$$S(\beta) = \frac{1}{n} \sum_{i=1}^n (\mu_i - y_i \eta_i), \qquad \nabla S(\beta) = -\frac{1}{n} X^T (y - \mu),$$
+with $\eta = X \beta$ and $\mu_i = e^{\eta_i}$. $\nabla S$ is B.1's
+gradient divided by $-n$.
+
+(a) Write the body of `grad_S`. Both functions use whatever `X` and `y` hold
+when they are called.
+
+```{r c1-a, eval = FALSE}
+S <- function(b) mean(exp(X %*% b) - y * (X %*% b))
+grad_S <- function(b) {
+
+}
+b0 <- c(log(mean(y)), 0)
+grad_S(b0)
+```
+
+(b) Each step of gradient descent is
+$$\beta_{k+1} = \beta_k - \eta \nabla S(\beta_k).$$
+`grad_descent` is from the lecture, and also stops if the gradient
+overflows to `Inf` or `NaN`. Run 2000 steps from
+$(\log \bar y, 0)$ with each step size in `etas`. The last line prints where
+each run ends and $S$ there.
+
+```{r c1-b, eval = FALSE}
+grad_descent <- function(grad, t0, eta, tol = 1e-6, maxit = 2000) {
+  path <- matrix(t0, nrow = 1)
+  for (i in 1:maxit) {
+    g <- grad(path[i, ])
+    path <- rbind(path, path[i, ] - eta * g)
+    if (!all(is.finite(g)) || max(abs(g)) < tol) break   # overflow, or converged
+  }
+  path
+}
+etas <- c(0.001, 0.005, 0.01)
+paths <-
+ends <- do.call(rbind, map(paths, \(p) p[nrow(p), ]))
+cbind(eta = etas, beta0 = ends[, 1], beta1 = ends[, 2],
+      S = apply(ends, 1, S), S_start = S(b0))
+```
+
+(c) How close does the best run come to `bhat`? Why does the largest step
+size do worse? Every cell has $x_i$ near 8.4, so a change in $\beta_1$
+moves $\eta_i$ about 8.4 times as much as the same change in $\beta_0$.
+
+## C.2
+
+Standardize the input, $z_i = (x_i - \bar x) / s_x$, and fit
+$\log \mu_i = \gamma_0 + \gamma_1 z_i$. This is the same model with
+$$\beta_1 = \frac{\gamma_1}{s_x}, \qquad \beta_0 = \gamma_0 - \gamma_1 \frac{\bar x}{s_x}.$$
+
+(a) Point `X` at the standardized input and run gradient descent from
+$(\log \bar y, 0)$ with $\eta = 0.1$. How many steps does it take?
+
+```{r c2-a, eval = FALSE}
+z <- (x - mean(x)) / sd(x)
+X <- cbind(1, z)
+path_z <-
+nrow(path_z) - 1
+ghat <- path_z[nrow(path_z), ]
+ghat
+```
+
+(b) Convert $\widehat\gamma$ to $\beta$ and compare with `bhat`.
+
+```{r c2-b, eval = FALSE}
+
+```
+
+(c) Run it again with $\eta = 0.3$ and with $\eta = 0.4$. For each, print
+the number of steps and the last iterate. Which converges?
+
+```{r c2-c, eval = FALSE}
+
+```
+
+## C.3
+
+SGD can use every cell. C.3 fits the same model to all the cells of k-means
+cluster 1, in all 133 batches, with $z$ standardized.
+
+```{r all-k1}
+k1 <- cells[cells$kmeans10 == 1, ]
+y_all <- k1$Neurod6
+z_all <- as.numeric(scale(log(k1$library)))
+length(y_all)
+```
+
+(a) Cell $i$'s loss is $\mu_i - y_i \eta_i$, with
+$\eta_i = \gamma_0 + \gamma_1 z_i$ and $\mu_i = e^{\eta_i}$. Its gradient is
+$-(y_i - \mu_i)(1, z_i)^T$, so step $k$ of SGD, using cell $i$, is
+$$\gamma_{k+1} = \gamma_k + a_k (y_i - \mu_i) \begin{pmatrix} 1 \\ z_i \end{pmatrix}.$$
+Complete `pois_sgd`, which takes one SGD step for each row in `rows`.
+`step(k)` is the step size $a_k$.
+
+```{r c3-a, eval = FALSE}
+pois_sgd <- function(b0, z, y, step, rows) {
+  b <- b0
+  for (k in seq_along(rows)) {
+    i <- rows[k]
+    mu <-                        # cell i's mean at b
+    b <-                         # one SGD step
+  }
+  b
+}
+```
+
+(b) Make one pass over all the cells in random order, once with the constant
+step $a_k = 0.001$ and once with the shrinking step $a_k = 0.2 / (100 + k)$.
+Compare both with `glm`.
+
+```{r c3-b, eval = FALSE}
+const <- \(k) 0.001
+shrink <- \(k) 0.2 / (100 + k)
+b0_all <- c(log(mean(y_all)), 0)
+fit_all <- glm(y_all ~ z_all, family = poisson)
+
+```
+
+(c) Repeat each pass 10 times, each with a new random order. Compute the
+standard deviation of $\gamma_1$ across the 10 runs for each step size. Why
+does the shrinking step vary less?
+
+```{r c3-c, eval = FALSE}
+
+```
+
+## C.4
+
+`optim` minimizes `S` with the gradient `grad_S`. Point `X` back at the
+log library size of C.1.
+
+(a) Run `optim` from $(\log \bar y, 0)$ with Nelder-Mead, CG and BFGS. Which
+reach `bhat`?
+
+```{r c4-a, eval = FALSE}
+X <- cbind(1, x)
+fits <- list(
+  nelder_mead = optim(b0, S),
+  cg = optim(b0, S, grad_S, method = "CG", control = list(maxit = 5000)),
+  bfgs = optim(b0, S, grad_S, method = "BFGS", hessian = TRUE))
+map_dfr(fits, \(o) data.frame(b0 = o$par[1], b1 = o$par[2],
+  fn = o$counts[[1]], gr = o$counts[[2]], code = o$convergence),
+  .id = "method")
+```
+
+(b) CG uses only gradients, as gradient descent does. Why does it fail here
+when BFGS succeeds? Look at the step sizes of C.1.
+
+(c) `hessian = TRUE` returns $\nabla^2 S(\widehat\beta)$, the Hessian of $S$
+at the minimum. $S$ is the negative log-likelihood divided by $n$, so
+$\nabla^2 S = -H / n$ with $H$ the Hessian of B.1, and
+$$\text{Var}(\widehat\beta) \approx (-H)^{-1} = \left(n \nabla^2 S(\widehat\beta)\right)^{-1}, \qquad \text{SE}(\widehat\beta_j) = \sqrt{\left[\left(n \nabla^2 S(\widehat\beta)\right)^{-1}\right]_{jj}}.$$
+Compute the information standard errors and compare them with B.3(a).
+
+```{r c4-c, eval = FALSE}
+H <- fits$bfgs$hessian
+
+```
+
