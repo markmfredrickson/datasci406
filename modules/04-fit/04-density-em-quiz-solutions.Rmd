@@ -1,0 +1,126 @@
+---
+pagetitle: "Quiz 4.4: Density Estimation and EM"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.4**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for Questions 1, 2 and 4.
+
+## Question 1 (1 point)
+
+An analyst chooses the bandwidth $h$ of a normal kernel density estimate by
+maximizing $\sum_{i=1}^n \log \hat f_h(X_i)$, where $\hat f_h$ uses all $n$
+observations. What happens?
+
+1. The best $h$ is very large, because a flat estimate never gives any $X_i$ a density near 0.
+1. The best $h$ is R's default, `bw.nrd0`, because both are designed for normal data.
+1. The sum grows without bound as $h \to 0$, because each $X_i$ sits under its own bump.
+1. The best $h$ is the same as leave-one-out cross-validation's, since one observation out of $n$ changes little.
+
+### Solution
+
+**Answer: 3.** $\hat f_h(X_i)$ includes the term
+$\frac{1}{nh} K(0)$ from $X_i$ itself, which goes to $\infty$ as
+$h \to 0$, so the log-likelihood does too. Leaving $X_i$ out of the
+estimate at $X_i$ removes that term, which is why leave-one-out
+cross-validation gives a sensible $h$. Option 1: a large $h$ gives every
+$X_i$ a low density, which lowers the sum. Option 2: `bw.nrd0` is a formula,
+not a maximizer of this sum. Option 4: the one left-out term is exactly the
+term that blows up.
+
+## Question 2 (1 point)
+
+Two analysts draw kernel density estimates from 20 bootstrap samples of
+the same data. Analyst A's 20 curves differ from one another in where their
+many small peaks fall. Analyst B's 20 curves are nearly identical, with one
+peak where the histogram shows two. Which is true?
+
+1. A's $h$ is less than B's $h$
+1. A's $h$ is greater than B's $h$
+1. A's $h$ is the same as B's $h$
+1. Not enough information to tell
+
+### Solution
+
+**Answer: 1.** A small $h$ follows each sample's clusters of points, so
+the curve changes from sample to sample: variance. A large $h$ averages over
+wide windows, so every sample gives the same curve, but the window is wide
+enough to merge the two peaks: bias. Option 2 reverses them. Option 3: with the
+same data and the same $h$, the two sets of curves would look alike. Option 4: B's curves agree with each other and are still wrong.
+
+## Question 3 (1 point)
+
+A model has two unknowns, $\theta_1$ and $\theta_2$, and log-likelihood
+$\ell(\theta_1, \theta_2; \boldsymbol X)$. It is easy to maximize over
+$\theta_1$ when $\theta_2$ is known, but $\theta_2$ is never observed.
+Consider four formulas, with $k$ counting iterations:
+
+$$\begin{aligned}
+&\text{(A)} \;\; \theta_1^{(k+1)} = \arg\max_{\theta_1} \, \ell\big(\theta_1, \tilde\theta_2^{(k)}; \boldsymbol X\big)
+&\qquad
+&\text{(B)} \;\; \hat f_{\theta_1}(\theta_2) = E_{X^* \sim \hat F_n}\left[\frac{1}{\theta_1} K\left(\frac{\theta_2 - X^*}{\theta_1}\right)\right] \\[0.5em]
+&\text{(C)} \;\; \tilde\theta_2^{(k)} = E\big(\theta_2 \mid \boldsymbol X; \theta_1^{(k)}\big)
+&\qquad
+&\text{(D)} \;\; \theta_1^{(k+1)} = \theta_1^{(k)} + \eta \, \frac{\partial}{\partial \theta_1} \ell\big(\theta_1^{(k)}, \tilde\theta_2^{(k)}; \boldsymbol X\big)
+\end{aligned}$$
+
+$\hat F_n$ is the empirical distribution of $X_1, \ldots, X_n$. Write the
+letter of the E step of EM and of the M step.
+
+\vspace{0.8em}
+\noindent E step: \underline{\hspace{0.6in}} \hspace{1in} M step: \underline{\hspace{0.6in}}
+
+### Solution
+
+**Answer: E step (C), M step (A).** (C) takes the expectation of the unobserved $\theta_2$
+given the data and the current $\theta_1$. (A) maximizes the
+log-likelihood over $\theta_1$ with that expectation in place of
+$\theta_2$. For a mixture, $\theta_1$ is the shares, means and SDs,
+$\theta_2$ is the labels, (C) is $\tau_i$ by Bayes' rule, and (A) is the
+weighted shares, means and variances. (A) as written is exact when $\ell$
+is linear in $\theta_2$, as it is in the labels. (B) is a kernel density
+estimate with bandwidth $\theta_1$, evaluated at $\theta_2$: the average
+of the $n$ kernels, written as an expectation over the data. It is an
+expectation, but of a kernel over the observed $X_i$, not of the
+unobserved $\theta_2$. (D) is one step of gradient ascent. It raises
+$\ell$ for a small enough $\eta$ but does not maximize over $\theta_1$.
+
+## Question 4 (1 point)
+
+Let $\boldsymbol\theta$ be the parameters of a model, $\boldsymbol X$ the data we observe,
+$\boldsymbol Z$ more data from the same units, and $L(\boldsymbol\theta; \boldsymbol X, \boldsymbol Z)$
+the likelihood if we saw both. Which of the following would be a good
+application of the EM algorithm?
+
+1. We don't know the likelihood function $L$.
+1. We don't observe $\boldsymbol Z$, and $L$ is easy to maximize when we do.
+1. We want a density estimate of $\boldsymbol X$ that assumes no family of distributions.
+1. We need standard errors from the Hessian of the log-likelihood.
+
+### Solution
+
+**Answer: 2.** EM replaces the missing $\boldsymbol Z$ by its expected value
+given $\boldsymbol X$ (the E step) and then maximizes as if it were observed (the
+M step). For a mixture, $\boldsymbol Z$ is the labels. Option 1: both steps use
+$L$, so EM needs it. Option 3: a kernel density estimate assumes no
+family and needs no EM. Option 4: EM gives no Hessian, so its standard
+errors come from the bootstrap.
+
+
+**Rubric.** 1 pt per question, no partial credit.

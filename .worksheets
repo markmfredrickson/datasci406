@@ -34,8 +34,10 @@ modules/03-resample/06-coin-flips-practice.Rmd
 modules/04-fit/01-root-finding-quiz.Rmd
 modules/04-fit/02-newton-iwls-quiz.Rmd
 modules/04-fit/03-general-optimization-quiz.Rmd
+modules/04-fit/04-density-em-quiz.Rmd
 modules/04-fit/project_a.Rmd
 modules/04-fit/project_b.Rmd
 modules/04-fit/project_c.Rmd
 modules/04-fit/project_d.Rmd
 modules/04-fit/project_e.Rmd
+modules/04-fit/06-project-review.Rmd
