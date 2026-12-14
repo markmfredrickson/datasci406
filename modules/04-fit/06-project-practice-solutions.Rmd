@@ -1,0 +1,382 @@
+---
+pagetitle: "Module 4 Project Practice Exam"
+output:
+  pdf_document: default
+header-includes:
+  - \usepackage{array}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+\newcommand{\E}[1]{\text{E}\left(#1\right)}
+\newcommand{\Var}[1]{\text{Var}\left(#1\right)}
+
+<!-- Practice exam on the students' own Module 4 projects, in Exam 4's
+     format: Questions 1-5 are 9 points each (4 + 5 in either order) on
+     project Parts A-E, and Question 6 is 5 points (3 + 2): 50 total.
+     The stems give every number a question uses, from the solution run,
+     and say "in one run" where a student's would differ. -->
+
+**DATASCI 406 FA 26 --- Module 4 Project Practice Exam**
+
+- 80 minutes, 50 points.
+- Paper notes only: your printed project and anything else on paper. No electronic devices.
+- Questions 1 to 5 are 9 points each and are about your project. Question 6 is 5 points and does not use the project.
+- Each question gives the numbers it uses. Where your run would give different numbers, it says "in one run".
+- Before the exam, flag the sections of your printed project listed in the table.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\small
+\begin{tabular}{|c|>{\raggedright\arraybackslash}p{2.1in}|c|c|>{\raggedright\arraybackslash}p{2.1in}|}
+\hline
+\textbf{Question} & \textbf{Topic} & \textbf{Points} & \textbf{Page} & \textbf{Project sections} \\
+\hline
+1 & Root finding & 9 & 2 & A.2, A.3, A.4 \\
+\hline
+2 & Newton in $k$ dimensions & 9 & 3 & B.1, B.2, B.4 \\
+\hline
+3 & Gradient methods & 9 & 4 & C.1, C.3 \\
+\hline
+4 & Density estimation and EM & 9 & 5 & D.1, D.3 \\
+\hline
+5 & Restrictions and penalties & 9 & 6 & E.1(a), E.3 \\
+\hline
+6 & Big picture & 5 & 7 & none \\
+\hline
+\textbf{Total} & & \textbf{50} & & \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+
+This page is yours to tear off **after you have been instructed**. Write your name on the next page.
+
+**Please wait to begin until instructed.**
+
+\newpage
+
+**DATASCI 406 FA 26 --- Module 4 Project Practice Exam**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+# Question 1: Root finding (9 points)
+
+A.1 fit the gamma shape $\alpha$ to the library sizes of batch 1 by
+solving $g(\alpha) = 0$ with Newton's method.
+
+**(a)** (4 points) In A.2(b), Newton from $\alpha_0 = 10$ returned `NaN`.
+What went wrong, and what did we do in A.2(c) to fix it? Why did the fix
+help?
+
+<!-- answer-space: 2.2in -->
+
+**(b)** (5 points) A.4 estimated the SE of $\hat\alpha$ three ways: 0.051
+from the information, 0.064 from the sandwich and, in one run, 0.061 from
+the bootstrap. Why does the information SE disagree with the other two,
+and which would you report?
+
+<!-- answer-space: 2.4in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: $g$ flattens out for large $\alpha$, so the Newton step $-g/g'$
+  from 10 is very long. It overshoots $\hat\alpha$ and lands below 0
+  (at $-7.15$), where $\log\alpha$ is undefined.
+- 2 pts: step halving keeps Newton's direction but halves the step until
+  the new point is positive and $|g|$ there is smaller than at the current
+  point.
+- 1 pt: every accepted step stays in $\alpha > 0$ and moves closer to the
+  root, so the iterates cannot run away. Near $\hat\alpha$ the full step
+  passes both tests, so Newton's speed returns.
+
+**(b)** 5 pts
+
+- 1 pt: the information SE assumes the library sizes are gamma. It uses
+  the model's curvature to say how much $\hat\alpha$ varies.
+- 1 pt: the sandwich and the bootstrap measure the variability from the
+  data (the spread of the cells' scores, or refits to resampled cells), so
+  they do not depend on the gamma being right.
+- 2 pts: the data are not gamma: A.3(c) found 2.4% of cells above the
+  gamma's 0.99 quantile, not 1%. The data vary more than the gamma says,
+  so the information SE is too small.
+- 1 pt: report the sandwich or the bootstrap. An interval built on the
+  information SE is too narrow and covers $\alpha$ less often than claimed.
+
+\newpage
+
+# Question 2: Newton in $k$ dimensions (9 points)
+
+B.1 modeled the count of `Neurod6` as Poisson with
+$\log \mu_i = \beta_0 + \beta_1 \log(\text{library}_i)$, and fit it by
+Newton's method.
+
+**(a)** (5 points) In Part A, Newton's step was $-g(\alpha) / g'(\alpha)$.
+In B.1, what takes the place of $g'$, and how is the step found? B.2
+found the same step by weighted least squares: what is regressed on what,
+with what weights?
+
+<!-- answer-space: 2.4in -->
+
+**(b)** (4 points) In B.4, no cell in cluster 7 had any `Tbr1`. Newton's
+iterates never settled, yet `glm` reported that it converged. Why is there
+no MLE, and why did `glm` stop?
+
+<!-- answer-space: 2.1in -->
+
+### Solution
+
+**(a)** 5 pts
+
+- 1 pt: the Hessian, the matrix of second derivatives of the
+  log-likelihood, $H = -X^T W X$ with $w_i = \mu_i$.
+- 1 pt: the step $d$ solves the linear system $H d = -g$, with $g$ the
+  gradient (`solve(H, -g)`): dividing by $g'$ becomes solving with $H$.
+- 2 pts: the working response $z_i = \eta_i + (y_i - \mu_i) / w_i$ is
+  regressed on $x$, and the fitted coefficients are the next $\beta$.
+- 1 pt: the weights are $w_i = \mu_i$, the fitted means at the current
+  $\beta$. They and $z$ are recomputed every step, which is why it is
+  "iteratively reweighted".
+
+**(b)** 4 pts
+
+- 1 pt: $\beta_1$ fell by about 1 every step and the log-likelihood kept
+  rising, by less each time.
+- 2 pts: the best fitted mean for cluster 7 is 0, which needs
+  $\beta_0 + \beta_1 = -\infty$. Any finite $\beta$ is beaten by a more
+  negative $\beta_1$, so no finite $\beta$ maximizes the likelihood.
+- 1 pt: `glm` stops when the log-likelihood (deviance) stops changing, and
+  it was almost flat. Its estimate, $-14.3$, is where it stopped, and the
+  huge SE (125) is the sign.
+
+\newpage
+
+# Question 3: Gradient methods (9 points)
+
+**(a)** (5 points) Gradient descent steps along $-\eta \nabla S$ and never
+computes the Hessian. Why is that an advantage for a model with many
+parameters? What is the cost? (On B.1's model, Newton took 6 steps and
+gradient descent in C.1 had not converged after 2000.)
+
+<!-- answer-space: 2.4in -->
+
+**(b)** (4 points) C.3 used SGD, which takes a step after each cell. Why
+is that useful with 529,739 cells? Why did C.3 shrink the step size as it
+went?
+
+<!-- answer-space: 2.1in -->
+
+### Solution
+
+**(a)** 5 pts
+
+- 2 pts: the Hessian has about $k^2$ entries for $k$ parameters, each a sum
+  over all the rows; with many parameters it is too slow to compute or too
+  big to store (49 GB for 78,601 parameters).
+- 1 pt: the gradient has only $k$ entries, so a gradient descent step is
+  cheap.
+- 1 pt: the step size $\eta$ has to be chosen. Too large and the loss goes
+  up ($\eta = 0.01$ in C.1); too small and it barely moves.
+- 1 pt: it needs many more steps. Without the Hessian's curvature, one
+  step size has to suit every direction, so progress is slow: thousands of
+  cheap steps in place of a few expensive ones.
+
+**(b)** 4 pts
+
+- 1 pt: each step uses one cell, so it costs one row instead of all
+  529,739. The estimate improves long before one full gradient could be
+  computed.
+- 1 pt: one cell's gradient is a noisy version of the full gradient, so
+  with a constant step the estimate keeps jumping around and never
+  settles.
+- 2 pts: shrinking the step makes later moves smaller, so the noise
+  averages out and the estimate settles near `glm`'s fit (in the solution
+  run, the SD across 10 runs fell from 0.03 to 0.0003).
+
+\newpage
+
+# Question 4: Density estimation and EM (9 points)
+
+Part D estimated the density of $x$, the log of the `Fabp7` molecules per
+10,000 counted, in the 6,070 cells of batch 1 with any `Fabp7`.
+
+**(a)** (4 points) D.1(a) drew kernel estimates with bandwidths $h_0^2$,
+$h_0$ and $\sqrt{h_0}$, where $h_0 = 0.197$ is R's default. How did the
+estimate change as $h$ grew? D.1(b) chose $h = 0.120$, in one run, by
+5-fold cross-validation. How does cross-validation choose $h$?
+
+<!-- answer-space: 2.2in -->
+
+**(b)** (5 points) D.3 fit a mixture of two normals to $x$ by EM. If we
+could see which component each cell came from, how would we estimate the
+mixing proportions, means and SDs? Since we do not observe the component for each cell, how does EM work
+around that? Explain what happens in both the E-step and the M-step.
+
+<!-- answer-space: 2.4in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: a small $h$ gives a bumpy estimate with high variance: a new
+  sample would move the bumps.
+- 1 pt: a large $h$ gives a smooth estimate with high bias: the peaks
+  flatten and the dip between them fills in.
+- 2 pts: hold out one fold of cells, estimate the density from the rest,
+  and add up the log density at the held-out cells; repeat for each fold
+  and choose the $h$ that maximizes the total. Holding cells out stops $h$
+  from going to 0.
+
+**(b)** 5 pts
+
+- 2 pts: with the components seen, the problem splits in two: each
+  proportion is the share of cells in that component, and each mean and SD
+  is the sample mean and SD of its cells. No iteration is needed.
+- 2 pts: E step: since the components are unseen, use the current
+  parameters to find, by Bayes' rule, the probability that each cell came
+  from each component.
+- 1 pt: M step: the same estimates as with the components seen, but with
+  each cell counted in each component with weight equal to that
+  probability; then repeat the two steps. Each step is closed-form.
+
+\newpage
+
+# Question 5: Restrictions and penalties (9 points)
+
+**(a)** (4 points) E.1(a) chose the thousands of droplet and plate cells,
+$z_1$ and $z_2$, to maximize the molecules counted, $5 z_1 + 20 z_2$
+million, subject to limits on prep money and sequencing reads. The best
+plan ran 37,500 droplet cells and 1,250 plate cells and counted 212.5
+million molecules. Without the restrictions, what would the best plan be?
+With them, where in the feasible set is the optimum, and why there?
+
+<!-- answer-space: 2.1in -->
+
+**(b)** (5 points) E.3 predicted `Fabp7` from 400 genes on 250 cells.
+Least squares gave `NA` for 151 of its 401 coefficients. Why, and which
+genes got `NA`? What does that say about the coefficients it did
+estimate? In one run, lasso fits on two samples of cells kept 38 and 48
+genes, only 11 of them in common, yet their predictions had correlation
+0.96. How can both be true?
+
+<!-- answer-space: 2.4in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 2 pts: there is none. More cells of either kind always count more
+  molecules, so the objective grows without limit. A linear function's
+  gradient, here $(5, 20)$, is never 0, so the approach of days 1 to 4
+  (set the derivative to 0) has no answer. The restrictions are what make
+  a best plan exist.
+- 1 pt: at a corner of the feasible set, where restrictions meet (or
+  along an edge in a tie).
+- 1 pt: the objective improves steadily in one direction, so the best
+  plan moves that way until the restrictions stop it; the last line of
+  equal molecules that still touches the feasible set touches it at a
+  corner. Also accept the simplex method: it moves from corner to better
+  corner and stops when no neighbor is better. Also accept: the plan uses
+  all the prep money ($37.5 + 10 \times 1.25 = 50$) and all the reads
+  ($100 \times 37.5 + 200 \times 1.25 = 4000$), the corner where both
+  limits meet.
+
+**(b)** 5 pts
+
+- 1 pt: 401 coefficients and 250 cells: at most 250 columns (with the
+  intercept) can be linearly independent, so many coefficient vectors fit
+  the training cells equally well (exactly: residual sum of squares 0).
+- 1 pt: `lm` keeps the columns in the order given and sets to `NA` each
+  one that is a combination of earlier ones, so the `NA`s are the last 151
+  genes listed. Nothing about those genes put them there.
+- 2 pts: the estimated coefficients are just as arbitrary: with the genes
+  listed in another order, other genes get `NA` and the rest get
+  different coefficients, with the same fitted values. They cannot be
+  read as effects. (Reversing the order on one sample of 250 cells: the
+  98 genes estimated both times had coefficients with correlation 0.10,
+  some with opposite signs.)
+- 1 pt: the lasso gives one answer, but genes of one cell type rise and
+  fall together, so many sets of genes predict `Fabp7` about equally well
+  and which ones it keeps depends on the sample. The two fits use
+  different genes carrying the same information, so the predictions are
+  stable while the gene list is not.
+
+\newpage
+
+# Question 6: Big picture (5 points)
+
+**(a)** (3 points) For each problem, name a method from the module you
+would use, and give one reason.
+
+1. The MLE of a model with one parameter. Setting the derivative of the
+   log-likelihood to 0 gives an equation with no closed-form solution, and
+   the second derivative is easy to compute.
+2. A model with 50,000 parameters, fit by minimizing a loss that is a sum
+   over 2 million observations.
+3. A regression of a store's daily sales on five advertising channels, in
+   which every slope must be at least 0.
+
+<!-- answer-space: 1.8in -->
+
+**(b)** (2 points) A colleague wrote their own gradient descent to fit a
+Poisson regression of a hospital's daily admissions on the day's
+temperature. It stopped after 1,000 steps and reported a slope of 0.042,
+with a 95% confidence interval of $(0.030, 0.054)$ from the information.
+Give two checks you would ask them to run on the slope or the interval,
+and for each, the problem it would catch.
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 3 pts, 1 each.
+
+1. Newton's method on the derivative of the log-likelihood, or bisection
+   or `uniroot`: one parameter and an easy second derivative, so Newton
+   converges in a few steps; bisection or a
+   bracket cannot leave the parameter space. Step halving is welcome.
+2. Gradient descent, SGD, or BFGS: the Hessian would have
+   $50{,}000^2 / 2 \approx 1.25$ billion entries, each a sum over 2 million
+   observations. SGD uses one observation or a small batch per step.
+3. A quadratic program, `solve.QP` with $\boldsymbol D = \boldsymbol X^T
+   \boldsymbol X$, $\boldsymbol d = \boldsymbol X^T \boldsymbol y$ and the
+   restrictions $\beta_j \ge 0$: least squares with linear restrictions.
+   - Least squares, then setting negative slopes to 0: no credit. The other slopes
+     change when one is held at 0.
+
+- Accept any method that works with a correct reason.
+
+**(b)** 2 pts
+
+Any two checks, on the slope or the interval, 1 pt each with the problem
+it catches.
+
+- On the slope:
+  - Fit the same model with `glm`: a mistake in their code.
+  - Whether it stopped because the gradient was near 0 or because 1,000
+    was the step limit: a run that had not converged, as gradient descent
+    in C.1 had not after 2000 steps.
+  - Plot the loss along the path, or rerun with a smaller step size or
+    more steps: a step size too large (the loss rises or bounces) or too
+    small (still falling at the end).
+  - Rerun from a different start: an answer that depends on where it
+    began.
+- On the interval: compute the SE by the sandwich or the bootstrap
+  (resample days, refit) and compare. The information assumes the
+  Poisson model, whose variance equals the mean. If admissions vary more than that, the
+  information SE is too small and the interval too narrow, as the gamma's
+  was in A.4. The sandwich is cheap; the bootstrap refits the slow
+  gradient descent hundreds of times. The sandwich and the bootstrap
+  together count as one check.
