@@ -1,0 +1,191 @@
+---
+title: "Module 4 Project, Part D: Density Estimation and EM"
+author: "Your Name, Your Uniqname"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+set.seed(20261203)
+library(tidyverse)
+```
+
+# Directions
+
+The project has 5 parts, one for each topic day of Module 4 - Fit, each in its own file. This is Part D. Complete each question, including the appropriate output.
+This document will be used on the exam. For any question make sure to display any requested output. If you use any AI assistance in implementing the R code, be prepared to explain how the implementation works.
+
+Fill in the code chunk after each direction, then delete its `eval = FALSE` so it runs. The chunks start with `eval = FALSE` so the file knits before you begin.
+
+Helpful hint: remember to knit the document periodically to make sure the project can be knit prior to printing out your paper copy before the exam.
+
+# Data
+
+Column definitions are in [The Data](project-data.html) (`project-data.Rmd`).
+Reading `brain_cells` takes several seconds.
+
+```{r brain}
+cells <- read.csv("../../data/brain_cells.csv.gz")
+b1 <- cells[cells$batch == 1, ]
+```
+
+`Fabp7` marks radial glia, the brain's stem cells. $x_i$ is the log of the
+number of `Fabp7` molecules per 10,000 molecules counted in cell $i$, for
+the cells of batch 1 with at least one `Fabp7` molecule. Dividing by the
+library size puts cells with more molecules counted on the same scale.
+
+```{r fabp7}
+fab <- b1[b1$Fabp7 > 0, ]
+x <- log(1e4 * fab$Fabp7 / fab$library)
+n <- length(x)
+n
+```
+
+# Part D
+
+## D.1
+
+(a) Plot a histogram of $x$ on the density scale, and add kernel density
+estimates with R's default bandwidth $h_0 =$ `bw.nrd0(x)`, with $h_0^2$,
+and with $\sqrt{h_0}$. How does the estimate change with $h$?
+
+`geom_density(bw = h)` draws the kernel estimate with bandwidth `h`. Keep
+the plot as `p_a`, for (b).
+
+```{r d1-a, eval = FALSE}
+hs <- bw.nrd0(x)^c(2, 1, 0.5)
+p_a <- ggplot(tibble(x), aes(x)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 60, fill = "gray85")
+p_a
+```
+
+(b) Leave-one-out cross-validation needs an $n \times n$ matrix, which for
+these `r format(n, big.mark = ",")` cells takes `r round(8 * n^2 / 1e6)` MB.
+**$k$-fold cross-validation** splits the cells at random into $k$ groups
+(folds). Each fold in turn is held out, the density is estimated from the
+other folds, and the log density at each held-out cell is added up:
+$$\text{CV}_k(h) = \sum_{f=1}^k \sum_{i \in \text{fold } f} \log \hat f_{h,-f}(x_i), \qquad \hat f_{h,-f}(t) = \frac{1}{n_{-f}} \sum_{j \notin \text{fold } f} \frac{1}{h} \phi\left(\frac{t - x_j}{h}\right),$$
+with $n_{-f}$ the number of cells outside fold $f$. Write the body of
+`cv_k`, then choose $h$ by maximizing $\text{CV}_5(h)$ over $(0.01, 1)$.
+Compare it with `bw.nrd0(x)`, and add the estimate with your $h$ to the
+plot from (a). `dnorm(outer(x[test], x[train], "-"), sd = h)` has one row for each held-out
+cell and one column for each cell used for the estimate.
+
+```{r d1-b, eval = FALSE}
+folds5 <- sample(rep(1:5, length.out = n))   # the fold of each cell
+cv_k <- function(h, folds) {
+
+}
+h5 <- optimize(cv_k, c(0.01, 1), folds = folds5, maximum = TRUE)$maximum
+c(cv = h5, nrd0 = bw.nrd0(x))
+p_a +
+```
+
+## D.2
+
+The sandwich standard error of the sample median $m$, from day 1, is
+$$\text{SE}(m) = \frac{1}{2 f(m) \sqrt n},$$
+which needs the density at the median.
+
+(a) Compute $m$, $\hat f_h(m)$ with `h5` from D.1(b), and the standard error.
+
+```{r d2-a, eval = FALSE}
+m <- median(x)
+
+```
+
+(b) Compute the bootstrap standard error of the median from 2000 resamples.
+Compare it with (a).
+
+```{r d2-b, eval = FALSE}
+
+```
+
+(c) $\hat f_h$ is a mixture of $N(x_i, h^2)$ densities with weights $1/n$.
+To draw a data set from it, resample the $x_i$ and add $N(0, h^2)$ noise to
+each. Resampling from $\hat f_h$ instead of from the data is the **smoothed
+bootstrap**. Compute the smoothed bootstrap standard error of the median
+from 2000 data sets, with `h5`, and compare it with (a) and (b). Plot the
+bootstrap and smoothed bootstrap distributions of the median, each with the
+normal density with mean $m$ and the standard deviation from (a).
+
+```{r d2-c, eval = FALSE}
+
+```
+
+## D.3
+
+Fit a mixture of two normals to $x$,
+$$f(x) = p_1 \phi(x; \mu_1, \sigma_1) + p_2 \phi(x; \mu_2, \sigma_2),$$
+by EM. `e_step` and `em_mix` are from the lecture. The E step computes
+$\tau_{ij}$, the probability that cell $i$ came from component $j$.
+
+(a) Write the body of `m_step`. Given $\tau$, the M step sets
+$$p_j = \frac{1}{n} \sum_i \tau_{ij}, \qquad \mu_j = \frac{\sum_i \tau_{ij} x_i}{\sum_i \tau_{ij}}, \qquad \sigma_j^2 = \frac{\sum_i \tau_{ij} (x_i - \mu_j)^2}{\sum_i \tau_{ij}}.$$
+It returns a list with elements `p`, `mu` and `s`, each of length 2.
+
+```{r d3-a, eval = FALSE}
+e_step <- function(x, p, mu, s) {   # A[i, j] = p_j phi_j(x_i)
+  A <- outer(x, seq_along(p), \(xi, j) p[j] * dnorm(xi, mu[j], s[j]))
+  list(tau = A / rowSums(A), ll = sum(log(rowSums(A))))
+}
+m_step <- function(x, tau) {
+
+}
+em_mix <- function(x, p, mu, s, tol = 1e-8, maxit = 5000) {
+  ll <- numeric(0)
+  for (k in 1:maxit) {
+    e <- e_step(x, p, mu, s)
+    ll[k] <- e$ll
+    th <- m_step(x, e$tau)
+    p <- th$p; mu <- th$mu; s <- th$s
+    if (k > 1 && ll[k] - ll[k - 1] < tol) break
+  }
+  list(p = p, mu = mu, s = s, ll = ll, tau = e$tau)
+}
+```
+
+(b) Run EM from $p = (0.5, 0.5)$, $\mu = (1, 4)$ and $\sigma = (1, 1)$.
+Print the number of iterations, the estimates, and whether the
+log-likelihood ever went down.
+
+```{r d3-b, eval = FALSE}
+fit <- em_mix(x, p = c(0.5, 0.5), mu = c(1, 4), s = c(1, 1))
+
+```
+
+(c) Plot the histogram of $x$ with the kernel estimate using `h5` and the
+fitted mixture density. Where do they differ?
+
+```{r d3-c, eval = FALSE}
+
+```
+
+(d) $\tau_{i2}$ depends on cell $i$ only through $x_i$:
+$$\tau_2(x) = \frac{\hat p_2 \phi(x; \hat\mu_2, \hat\sigma_2)}{\hat p_1 \phi(x; \hat\mu_1, \hat\sigma_1) + \hat p_2 \phi(x; \hat\mu_2, \hat\sigma_2)}.$$
+Write `tau2`, and use `uniroot` to find the threshold $x^*$ where
+$\tau_2(x^*) = 0.5$, between the two means. Plot $\tau_{i2}$ against $x_i$
+with a vertical line at $x^*$.
+
+```{r d3-d, eval = FALSE}
+tau2 <- function(t) {
+
+}
+x_star <- uniroot(\(t) tau2(t) - 0.5, fit$mu)$root
+x_star
+```
+
+(e) Assign each cell to the second component if $x_i > x^*$, and to the
+first otherwise. `Pax6`, `Sox2`, `Hes5` and `Nes` also mark radial glia, and
+`Stmn2`, `Tubb3` and `Neurod6` mark neurons. For each group, plot the share
+of cells with at least one molecule of each of these genes. What kinds of
+cells are the two components?
+
+```{r d3-e, eval = FALSE}
+markers <- c("Pax6", "Sox2", "Hes5", "Nes", "Stmn2", "Tubb3", "Neurod6")
+group <- ifelse(x > x_star, "second", "first")
+
+```
+

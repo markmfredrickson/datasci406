@@ -1,0 +1,115 @@
+---
+pagetitle: "Quiz 4.1: Root Finding and Newton's Method"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.1**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+Bisection finds the root of a continuous function $g$ from the bracket
+$[1, 20]$, stopping when the bracket is narrower than $10^{-8}$. It takes 31
+steps. Which change makes it take more steps?
+
+1. Replacing $g$ with $10\,g$, which has the same root as $g$.
+1. Replacing $g$ with a steeper function that has the same root.
+1. Starting from the bracket $[1, 39]$, which is twice as wide.
+1. Moving the root of $g$ closer to the middle of the bracket.
+
+### Solution
+
+**Answer: 3.** Each step halves the bracket, so the number of steps is
+$\lceil \log_2((b - a) / \epsilon) \rceil$. It depends on the width of the
+bracket and the tolerance, and on nothing else. Doubling the width adds one
+step. Options 1, 2 and 4 change $g$ or its root, and bisection uses only the
+sign of $g$ at each midpoint.
+
+## Question 2 (1 point)
+
+Two methods approach the same root. Their errors
+$e_k = |\alpha_k - \hat\alpha|$ at four consecutive steps are
+
+| | $e_1$ | $e_2$ | $e_3$ | $e_4$ |
+|---|---|---|---|---|
+| Method A | $10^{-1}$ | $10^{-2}$ | $10^{-3}$ | $10^{-4}$ |
+| Method B | $10^{-1}$ | $10^{-2}$ | $10^{-4}$ | $10^{-8}$ |
+
+Which describes their convergence?
+
+1. A is linear and B is quadratic.
+1. A is quadratic and B is linear.
+1. Both are linear, and B has the smaller constant.
+1. Both are quadratic, and B has the smaller constant.
+
+### Solution
+
+**Answer: 1.** A's error is multiplied by $1/10$ at every step, so it gains
+one digit per step: linear convergence. B's error is squared at every step,
+so its number of correct digits doubles: quadratic convergence. Options 3
+and 4: a linear method gains the same number of digits at every step and a
+quadratic one doubles them, and each method here does only one of the two.
+
+## Question 3 (1 point)
+
+Newton's method is used to find the shape $\alpha > 0$ of a gamma
+distribution. It is started far to the right of the root, where $g$ is
+nearly flat. What goes wrong?
+
+1. $g$ is near 0 there, so the method stops at once and returns the start.
+1. The tangent is steep there, so each step is tiny and convergence is slow.
+1. $g$ does not change sign there, so the method cannot find a bracket.
+1. $g'$ is near 0 there, so the step is long and can land at $\alpha \le 0$.
+
+### Solution
+
+**Answer: 4.** The Newton step is $-g(\alpha) / g'(\alpha)$. Where $g$ is
+flat, $g'$ is small and the step is long. If it passes 0, $\log \alpha$ is
+undefined and every later iterate is `NaN`. Step halving shortens the step
+until it stays in the parameter space. Option 1: a flat $g$ need not be near
+0. Option 2: a flat $g$ has a shallow tangent, not a steep one. Option 3:
+Newton's method does not use a bracket.
+
+## Question 4 (1 point)
+
+An analyst fits a model by maximum likelihood and computes two standard
+errors for $\hat\theta$: one from the information (the curvature of the
+log-likelihood) and one from the sandwich formula. They differ by 30%. Which
+explains a gap of that size?
+
+1. The sandwich SE holds only if the model is true, and the data do not
+   follow it.
+1. The information SE holds only if the model is true, and the data do not
+   follow it.
+1. The sandwich SE comes from resampling, so it changes by that much from
+   run to run.
+1. The information SE needs a closed form for $\hat\theta$, and this model
+   has none.
+
+### Solution
+
+**Answer: 2.** The information is the curvature of the model's
+log-likelihood, and it gives the variance of $\hat\theta$ only if the data
+come from that model. The sandwich keeps the curvature and measures the
+variability of the scores from the data, so it holds for any M-estimator.
+Option 1 has the two reversed. Option 3: the sandwich is a formula, and the
+bootstrap is the method that resamples. Option 4: the information needs
+$\ell''(\hat\theta)$, which Newton's method computes without a closed form.
+
+**Rubric.** 1 pt per question, no partial credit.

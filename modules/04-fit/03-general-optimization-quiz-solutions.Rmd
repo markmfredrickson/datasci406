@@ -1,0 +1,115 @@
+---
+pagetitle: "Quiz 4.3: General Optimization"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.3**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+What is the major difference between gradient descent and Newton's method when optimizing a loss function?
+
+1. Gradient descent does not need the Hessian matrix of pairwise partial derivatives.
+1. Gradient descent does not need the derivative of the loss function.
+1. Gradient descent minimizes while Newton's method maximizes.
+1. Gradient descent repeatedly shrinks an interval while Newton's method follows a path.
+
+### Solution
+
+**Answer: 1.** Newton's step is $-(\nabla^2 S)^{-1} \nabla S$, and
+gradient descent replaces $(\nabla^2 S)^{-1}$ with $\eta \mathbf{I}$, so it
+needs only the gradient. Option 2: both step along the gradient. Option 3:
+both can minimize $S$; for an MLE, minimize $-\ell$. Option 4: shrinking an
+interval is bisection.
+
+## Question 2 (1 point)
+
+A network's input $x$ ranges from 0 to 5000. Gradient descent on the raw
+$x$ takes thousands of steps. On the standardized $x$ it takes a few dozen.
+Newton's method takes the same number either way. Why?
+
+1. Values near 5000 overflow in gradient descent, but Newton's method avoids overflow.
+1. Outliers in $x$ slow gradient descent, but Newton's method is not affected by them.
+1. Newton's method takes fewer steps, so less rounding error builds up along the way.
+1. No single $\eta$ suits every parameter, but Newton's Hessian sets the step for each.
+
+### Solution
+
+**Answer: 4.** With large $x$, a change in $a_j$ moves $b_j + a_j x_i$
+thousands of times as much as the same change in $b_j$. An $\eta$ small
+enough for $a_j$ makes slow progress in $b_j$ and $w_j$. Newton's step,
+$-(\nabla^2 S)^{-1} \nabla S$, uses the second derivatives to scale the
+step in each direction, so the units of $x$ do not matter. Option 1: 5000 is
+far from overflow; the overflow comes from the oversized steps. Option 2:
+standardizing shifts and rescales every value, and keeps an outlier just as
+far out, so it cannot be what helps gradient descent. Option 3: rounding is not what slows gradient descent.
+
+## Question 3 (1 point)
+
+A model with 31 parameters is fit to 50 million rows, and computing
+$\nabla S$ once takes 10 seconds. Why might one pass of stochastic gradient
+descent (SGD) be preferred to conjugate gradients (CG)?
+
+1. SGD finds the exact minimum, while CG only approximates it.
+1. CG needs the Hessian, which is too large for 50 million rows.
+1. One pass of SGD costs about one full gradient, but takes 50 million steps.
+1. SGD's steps never increase $S$, while CG's can.
+
+### Solution
+
+**Answer: 3.** $\nabla S$ is an average of the $n$ per-row gradients
+$\nabla S_i$, so a step using one row costs $1/n$ of a full gradient. One
+pass makes $n$ cheap, noisy steps for the cost of one CG step. Option 1:
+neither is exact, and one pass of SGD stops short of the minimum. Option 2:
+CG uses only the gradient, and the Hessian is $31 \times 31$ whatever $n$
+is. Option 4: a single row's gradient can point uphill for $S$, so SGD steps
+can increase it.
+
+## Question 4 (1 point)
+
+`x` holds 100 observations. An analyst wants the normal MLE of the mean
+and the log of the SD, and runs
+
+```r
+loglik <- function(theta, x) {
+  sum(dnorm(x, mean = theta[1], sd = exp(theta[2]), log = TRUE))
+}
+fit <- optim(c(0, 0), loglik, x = x, method = "BFGS")
+```
+
+`fit$par` is $(-27.0, -278.0)$, `fit$value` is $-1.4 \times 10^{246}$, and
+`fit$convergence` is 0. What went wrong?
+
+1. BFGS needs a gradient function passed as `gr`.
+1. `optim` minimizes, so it drove the log-likelihood down instead of up.
+1. `optim` cannot pass `x` to `loglik`, so `x` must be a global variable.
+1. The start `c(0, 0)` is too far from the MLE.
+
+### Solution
+
+**Answer: 2.** `optim` minimizes `fn`, so it found parameters with a very
+low log-likelihood. Return `-loglik(theta, x)`, or pass
+`control = list(fnscale = -1)`; either gives the MLE. Code 0 says only that
+`fn` stopped changing, not that the answer is the one wanted. Option 1:
+without `gr`, BFGS uses finite differences. Option 3: extra arguments such
+as `x = x` are passed through to `fn`. Option 4: minimizing, no start would
+help; maximizing, `c(0, 0)` reaches the MLE.
+
+**Rubric.** 1 pt per question, no partial credit.

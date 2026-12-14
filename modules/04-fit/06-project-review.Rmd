@@ -1,0 +1,321 @@
+---
+title: "Module 4 Project: E.2, E.3, B.3 and D.2"
+output:
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(quadprog)   # solve.QP
+library(glmnet)     # the lasso
+```
+
+```{r brain}
+cells <- read.csv("../../data/brain_cells.csv.gz")
+b1 <- cells[cells$batch == 1, ]
+b2 <- cells[cells$batch == 2, ]
+```
+
+# Part E
+
+```{r e-setup}
+set.seed(20261208)
+markers <- names(cells)[8:37]   # the 30 marker genes
+```
+
+## E.2
+
+A tissue sample measured as a whole gives one count per gene for all of
+its cells together. **Deconvolution** estimates what share of the sample
+came from each type of cell. Here the sample is a pool of 200 cells of
+batch 2, so the answer is known.
+
+Column $j$ of the **signature matrix** $\boldsymbol S$ is cluster $j$'s profile in
+batch 1: its total molecules of each of the 30 markers per 10,000 molecules
+counted in the cluster. A pool's profile $\boldsymbol y$ is computed the same way.
+If the clusters have the same profiles in both batches, then
+$\boldsymbol y \approx \boldsymbol S \boldsymbol w$, where $w_j$ is the share of the pool's
+molecules that came from cluster $j$.
+
+```{r e2-data}
+profile <- function(d) 1e4 * colSums(d[, markers]) / sum(d$library)
+S <- sapply(split(b1, b1$kmeans10), profile)   # 30 genes by 10 clusters
+true_w <- function(d) {                          # share of the pool's molecules
+  w <- tapply(d$library, factor(d$kmeans10, levels = 1:10), sum)
+  w[is.na(w)] <- 0
+  w / sum(w)
+}
+pool <- b2[sample(nrow(b2), 200), ]
+y2 <- profile(pool)
+```
+
+$\boldsymbol y$ (`y2` in the code) has 30 entries, one for each marker gene.
+$\boldsymbol S$ is $30 \times 10$, with one row for each gene and one column for
+each cluster. $\boldsymbol w$ has 10 entries, one for each cluster.
+
+(a) Estimate $\boldsymbol w$ for `pool` by least squares with no restrictions, and
+with the restrictions $\sum_j w_j = 1$ and $w_j \ge 0$, using `solve.QP`.
+Print both estimates beside `true_w(pool)`. Do the unrestricted weights make
+sense as shares?
+
+The objective is $\frac12 \|\boldsymbol y - \boldsymbol S \boldsymbol w\|^2$, so
+$\boldsymbol D = \boldsymbol S^T \boldsymbol S$, which is $10 \times 10$, and
+$\boldsymbol d = \boldsymbol S^T \boldsymbol y$, which has 10 entries. Least squares with
+no restrictions solves $\boldsymbol D \boldsymbol w = \boldsymbol d$.
+
+`solve.QP(D, d, Amat, bvec, meq)` imposes `t(Amat) %*% w >= bvec`, with
+the first `meq` restrictions holding as equalities. Each column of `Amat` is one
+restriction, so `Amat` has a row for each of the 10 weights and a column for
+each restriction. There are 11 restrictions:
+
+| Column | Restriction | Entries | `bvec` |
+|---|---|---|---|
+| 1 | $w_1 + \cdots + w_{10} = 1$ | ten 1s | 1 |
+| $j + 1$, for $j = 1, \ldots, 10$ | $w_j \ge 0$ | 1 in row $j$, 0 elsewhere | 0 |
+
+Columns 2 to 11 together are `diag(10)`, so `Amat` is $10 \times 11$. With
+`meq = 1`, the first restriction is the equality.
+
+```{r e2-a, eval = FALSE}
+k <- ncol(S)                   # number of clusters, the length of w
+D <-
+d <-
+w_ls <-                        # solve D w = d
+Amat <-                        # k rows, k + 1 columns
+bvec <-                        # k + 1 entries
+w_qp <- solve.QP(D, d, Amat, bvec, meq = 1)$solution
+round(rbind(ls = w_ls, restricted = w_qp, true = true_w(pool)), 3)
+c(ls = sum(w_ls), restricted = sum(w_qp))
+```
+
+(b) Repeat (a) for 100 pools of 200 cells each. For each method, report
+the root mean squared error of $\widehat{\boldsymbol w}$ against the true shares,
+averaged over the pools, and for least squares with no restrictions, the
+share of pools with at least one negative weight.
+
+```{r e2-b, eval = FALSE}
+
+```
+
+## E.3
+
+`Fabp7` marks radial glia (Part D). Which genes predict how much `Fabp7`
+a cell has? `brain_genes` has 2,000 genes for 20,000 cells. Use the cells
+with at least one `Fabp7` molecule, the response
+$y = \log(1 + 10^4 \times \texttt{Fabp7} / \texttt{library})$, and as
+predictors the same transform of the 400 other genes whose transformed
+values vary most. Fit on 250 cells, so there are more predictors than
+cells, and keep the rest to test.
+
+```{r e3-data}
+genes <- read.csv("../../data/brain_genes.csv.gz")
+genes <- genes[genes$Fabp7 > 0, ]
+gene_cols <- setdiff(names(genes), c("cell", "batch", "library", "graph", "kmeans10"))
+E <- log1p(1e4 * as.matrix(genes[, gene_cols]) / genes$library)
+y3 <- E[, "Fabp7"]
+others <- setdiff(gene_cols, "Fabp7")
+top <- names(sort(apply(E[, others], 2, sd), decreasing = TRUE))[1:400]
+idx <- sample(nrow(E))
+train <- idx[1:250]; train2 <- idx[251:500]; test <- idx[-(1:500)]
+standardize <- function(rows) {    # center and scale with these rows only
+  X <- E[rows, top]; m <- colMeans(X); s <- apply(X, 2, sd)
+  keep <- s > 0                    # drop genes absent from these rows
+  list(Z = scale(X[, keep], m[keep], s[keep]), m = m[keep], s = s[keep],
+       y = y3[rows] - mean(y3[rows]), ybar = mean(y3[rows]))
+}
+tr <- standardize(train)
+dim(tr$Z)
+```
+
+`glmnet` fits the lasso, as in the lecture.
+
+(a) Fit least squares with `lm(tr$y ~ tr$Z)`. How many coefficients are
+`NA`, and what is the residual sum of squares? Why?
+
+`coef(fit_ls)` returns the coefficients, and `is.na` marks the ones that are
+`NA`. `resid(fit_ls)` returns the 250 residuals, and the residual sum of
+squares is the sum of their squares. For the why, compare the number of
+coefficients, `ncol(tr$Z) + 1`, with the number of cells.
+
+```{r e3-a, eval = FALSE}
+fit_ls <- lm(tr$y ~ tr$Z)
+sum(is.na(   ))                # coefficients that are NA
+sum(   )                       # residual sum of squares
+c(coefficients = ncol(tr$Z) + 1, cells = nrow(tr$Z))
+```
+
+(b) Choose $\lambda$ by 5-fold cross-validation on the 250 training cells
+with `cv.glmnet`, passing it `foldid = folds`. Plot the cross-validation
+error against $\lambda$. At `lambda.min`, how many genes are kept? Print
+the 10 largest positive coefficients and the 5 most negative.
+
+```{r e3-b, eval = FALSE}
+folds <- sample(rep(1:5, length.out = length(train)))
+
+```
+
+(c) Predict $y$ for the test cells with `predict`. Standardize them with
+the training cells' means and SDs (`tr$m`, `tr$s`), and add back `tr$ybar`. Compare the
+test mean squared error with that of predicting `tr$ybar` for every cell.
+
+```{r e3-c, eval = FALSE}
+
+```
+
+(d) Fit the lasso at the same $\lambda$ on the second set of 250 cells,
+`train2`, with `glmnet(..., lambda = )`. How many genes does each fit keep, and how many do both keep?
+Which genes are kept by both? Compute the second fit's predictions for
+the test cells, and their correlation with the first fit's. Why might two
+samples from the same cells keep such different genes?
+
+```{r e3-d, eval = FALSE}
+tr2 <- standardize(train2)
+
+```
+
+# Part B
+
+```{r b-setup}
+# from B.1
+neurons <- b1[b1$kmeans10 == 1, ]
+y <- neurons$Neurod6
+x <- log(neurons$library)
+X <- cbind(1, x)
+mu_fn <- function(b) exp(drop(X %*% b))
+fit_pois <- glm(y ~ x, family = poisson)
+bhat <- coef(fit_pois)
+```
+
+B.1 to B.3 use the `r format(length(y), big.mark = ",")` cells of batch 1 in
+k-means cluster 1, most of them excitatory neurons. $y_i$ is cell $i$'s count
+of `Neurod6` and $x_i$ is its log library size. The model is
+$$y_i \sim \text{Poisson}(\mu_i), \qquad \log \mu_i = \beta_0 + \beta_1 x_i,$$
+so $\mu_i = e^{\beta_0} \, \text{library}_i^{\beta_1}$, and $\beta_1 = 1$ means
+the count is proportional to the library. B.1 fit it by Newton's method:
+$\widehat\beta = (`r round(bhat[1], 3)`, `r round(bhat[2], 3)`)$, the same as
+`glm`. `mu_fn(b)` returns the means $\mu_i$ at $\beta = b$, and `X` has rows
+$(1, x_i)$. In A.4 and the Recap, the information SE assumed the model and
+the sandwich SE did not.
+
+## B.3
+
+Is $\widehat\beta_1$ from B.1 far enough below 1 to say the count is not
+proportional to the library? That depends on its standard error.
+
+(a) **The information.** If the counts are Poisson, the variance matrix of
+$\widehat\beta$ is about $A^{-1}$, where $A = X^T W X$ with $w_i = \widehat\mu_i$.
+`solve(A)` is $A^{-1}$. The result should match the standard errors from
+`summary(fit_pois)`.
+
+```{r b3-a, eval = FALSE}
+mu <- mu_fn(bhat)
+A <- t(X) %*% (mu * X)
+se_info <-
+se_info
+summary(fit_pois)$coefficients[, "Std. Error"]
+```
+
+(b) **The sandwich.** The sandwich keeps $A$ and measures the variability of
+the scores from the data:
+$$V = A^{-1} B A^{-1}, \qquad B = \sum_i (y_i - \widehat\mu_i)^2 x_i x_i^T.$$
+`B` is given. Compute $V$ and the standard errors.
+
+```{r b3-b, eval = FALSE}
+B <- t(X) %*% ((y - mu)^2 * X)
+V <-
+se_sand <- sqrt(diag(V))
+rbind(information = se_info, sandwich = se_sand)
+```
+
+(c) Compute the interval $\widehat\beta_1 \pm 1.96\,\text{SE}$ with each
+standard error. Is 1 inside either interval?
+
+```{r b3-c, eval = FALSE}
+
+```
+
+(d) A Poisson count has variance equal to its mean, so
+$(y_i - \mu_i)^2 / \mu_i$ should average about 1. Compute the average.
+Which standard error assumes it is 1, and is that SE too large or too small
+here?
+
+```{r b3-d, eval = FALSE}
+mean((y - mu)^2 / mu)
+```
+
+(e) Fit a logistic regression for whether `Neurod6` was detected at all, and
+compute the same two standard errors. They nearly agree. Why can a 0/1
+outcome not have more variance than the model says, when a count can?
+
+```{r b3-e, eval = FALSE}
+det <- as.numeric(y > 0)
+p <- fitted(glm(det ~ x, family = binomial))
+A1 <- t(X) %*% (p * (1 - p) * X)
+B1 <- t(X) %*% ((det - p)^2 * X)
+rbind(information = sqrt(diag(solve(A1))),
+      sandwich = sqrt(diag(solve(A1) %*% B1 %*% solve(A1))))
+```
+
+# Part D
+
+```{r d-setup}
+# from D.1
+set.seed(20261203)
+fab <- b1[b1$Fabp7 > 0, ]
+x <- log(1e4 * fab$Fabp7 / fab$library)
+n <- length(x)
+folds5 <- sample(rep(1:5, length.out = n))
+cv_k <- function(h, folds) {
+  total <- 0
+  for (f in unique(folds)) {
+    test <- folds == f
+    K <- dnorm(outer(x[test], x[!test], "-"), sd = h)
+    total <- total + sum(log(rowMeans(K)))
+  }
+  total
+}
+h5 <- optimize(cv_k, c(0.01, 1), folds = folds5, maximum = TRUE)$maximum
+h5
+```
+
+`Fabp7` marks radial glia. $x_i$ is the log of the number of `Fabp7`
+molecules per 10,000 molecules counted in cell $i$, for the
+`r format(n, big.mark = ",")` cells of batch 1 with at least one. D.1
+estimated the density of $x$ with a normal kernel,
+$$\hat f_h(t) = \frac{1}{n} \sum_{i=1}^n \frac{1}{h} \phi\left(\frac{t - x_i}{h}\right),$$
+and chose the bandwidth by 5-fold cross-validation: `h5` $=$
+`r round(h5, 3)`. In R, $\hat f_h(t)$ is `mean(dnorm(t, x, h))`.
+
+## D.2
+
+The sandwich standard error of the sample median $m$, from day 1, is
+$$\text{SE}(m) = \frac{1}{2 f(m) \sqrt n},$$
+which needs the density at the median.
+
+(a) Compute $m$, $\hat f_h(m)$ with `h5` from D.1(b), and the standard error.
+
+```{r d2-a, eval = FALSE}
+m <- median(x)
+
+```
+
+(b) Compute the bootstrap standard error of the median from 2000 resamples.
+Compare it with (a).
+
+```{r d2-b, eval = FALSE}
+
+```
+
+(c) $\hat f_h$ is a mixture of $N(x_i, h^2)$ densities with weights $1/n$.
+To draw a data set from it, resample the $x_i$ and add $N(0, h^2)$ noise to
+each. Resampling from $\hat f_h$ instead of from the data is the **smoothed
+bootstrap**. Compute the smoothed bootstrap standard error of the median
+from 2000 data sets, with `h5`, and compare it with (a) and (b). Plot the
+bootstrap and smoothed bootstrap distributions of the median, each with the
+normal density with mean $m$ and the standard deviation from (a).
+
+```{r d2-c, eval = FALSE}
+
+```
+

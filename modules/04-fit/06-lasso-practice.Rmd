@@ -1,0 +1,241 @@
+---
+pagetitle: "Module 4 Practice Exam"
+output:
+  pdf_document: default
+header-includes:
+  - \usepackage{array}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+\newcommand{\E}[1]{\text{E}\left(#1\right)}
+\newcommand{\Var}[1]{\text{Var}\left(#1\right)}
+
+<!-- Numbers in the solutions come from 06-lasso.Rmd as rendered with its
+     seed, 20261210, which is the worked copy students have. Same format
+     as Exam 4: a title page that maps the parts, then Parts A-E each open
+     with 2 points for writing down values from the printed project,
+     followed by one 7-point question in two parts, and Part F is one
+     5-point question in two parts: 50 total. Part F's EM item stands in
+     for the EM half of day 4, which the practice project does not use. -->
+
+**DATASCI 406 FA 26 --- Module 4 Practice Exam**
+
+This practice exam asks about the Lasso practice project. Exam 4 has the
+same format and asks the same kinds of question about your own project, so
+work this one with your printed practice project in front of you.
+
+- 80 minutes, 50 points.
+- Paper notes only: your printed project and anything else on paper. No electronic devices.
+- Parts A to E each open with 2 points for writing down values from your printed project, then one 7-point question that uses them.
+- Part F is one 5-point question and uses no project values.
+- Before you start, flag the printout of each task's chunk. The table lists the values each part uses.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\small
+\begin{tabular}{|>{\raggedright\arraybackslash}p{1.45in}|c|c|>{\raggedright\arraybackslash}p{2.55in}|>{\raggedright\arraybackslash}p{1.15in}|}
+\hline
+\textbf{Part} & \textbf{Points} & \textbf{Page} & \textbf{Values to write down} & \textbf{Question} \\
+\hline
+A. Root finding & 9 & 2 & Task A: $\hat\gamma$ and the number of Newton steps from 0 & 1: two parts. Refers to Task A \\
+\hline
+B. Newton in $k$ dimensions & 9 & 3 & Task B: the number of IRLS steps and the SE of \texttt{start} & 2: two parts. Refers to Task B \\
+\hline
+C. Gradient methods & 9 & 4 & Task C: how far each gradient descent run ends from \texttt{glmnet} & 3: two parts. Refers to Tasks C and E \\
+\hline
+D. Density estimation & 9 & 5 & Task D: the bootstrap SE of \texttt{lbph} and its share of zeros & 4: two parts. Refers to Task D \\
+\hline
+E. Restrictions and penalties & 9 & 6 & Task E: the lasso's slope for \texttt{lcavol} and $\lambda$ & 5: two parts. Refers to Tasks C and E \\
+\hline
+F. Big picture & 5 & 7 & none & 6: two parts \\
+\hline
+\textbf{Total} & \textbf{50} & & & \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+
+Exam 4 opens with a page like this one. The questions start on the next page.
+
+\newpage
+
+**DATASCI 406 FA 26 --- Module 4 Practice Exam**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+# Part A: Root finding (9 points)
+
+## Values from your project (2 points)
+
+Question 1 uses these. From Task A, write down $\hat\gamma$ and the number
+of steps Newton took from $\gamma = 0$.
+
+\vspace{0.8in}
+
+## Question 1 (7 points)
+
+$g(\gamma) = \sum_j \max(|b_j| - \gamma, 0) - t$, with
+$g'(\gamma) = -\#\{j : |b_j| > \gamma\}$. The largest $|b_j|$ is 0.69, for
+`lcavol`.
+
+**(a)** (4 points) Write Newton's update for $\gamma$. From $\gamma = 0$
+Newton landed exactly on $\hat\gamma$. Explain why, using the shape of $g$.
+Bisection on $[0, 0.69]$ would need 33 steps to reach a width of
+$10^{-10}$. Why so many more?
+
+\vspace{1.8in}
+
+**(b)** (3 points) From $\gamma = 0.8$ Newton returned `Inf`. What are
+$g'(0.8)$ and the first step? Give one way to compute $\hat\gamma$ that
+cannot fail this way, and say why it cannot.
+
+\vspace{1.4in}
+
+\newpage
+
+# Part B: Newton in $k$ dimensions (9 points)
+
+## Values from your project (2 points)
+
+Question 2 uses these. From Task B, write down the number of IRLS steps,
+and the standard error of the `start` coefficient.
+
+\vspace{0.8in}
+
+## Question 2 (7 points)
+
+**(a)** (4 points) Describe one step of `irls`. Starting from the current
+coefficients, say what is computed for each child, and which fit gives the
+next coefficients. Why is this the same as a Newton step for logistic
+regression?
+
+\vspace{1.9in}
+
+**(b)** (3 points) The weight of child $i$ is $w_i = p_i(1 - p_i)$. Which
+children get the most weight, and which almost none? Why is weighting by
+$w_i$ the right choice for the working response? The SE of 0.936 came from
+$(\boldsymbol X^T \boldsymbol W \boldsymbol X)^{-1}$ at the fit. What
+model assumption does it rest on?
+
+\vspace{1.6in}
+
+\newpage
+
+# Part C: Gradient methods (9 points)
+
+## Values from your project (2 points)
+
+Question 3 uses these. From Task C, write down how far gradient descent
+ended from `glmnet`'s fit with $\eta = 0.1$ and with $\eta = 0.01$.
+
+\vspace{0.8in}
+
+## Question 3 (7 points)
+
+$$S(\beta_0, \boldsymbol\beta) = \frac{1}{2n} \sum_{i=1}^n (y_i - \beta_0 - \boldsymbol x_i^T \boldsymbol\beta)^2 + \lambda \sum_{j=1}^8 |\beta_j|, \qquad \lambda = 0.1845.$$
+
+**(a)** (4 points) Describe one step of gradient descent on $S$: the two
+parts of `grad_S`, and how $\eta$ enters the step. Why did $\eta = 0.01$
+end about ten times closer to `glmnet`'s fit than $\eta = 0.1$?
+
+\vspace{1.8in}
+
+**(b)** (3 points) `glmnet` set 5 slopes to exactly 0, and gradient
+descent and BFGS set none. Why can gradient descent not land on 0? How does
+the quadratic program of Task E get exact zeros?
+
+\vspace{1.6in}
+
+\newpage
+
+# Part D: Density estimation (9 points)
+
+## Values from your project (2 points)
+
+Question 4 uses these. From Task D, write down the bootstrap SE of the
+`lbph` coefficient and the share of bootstrap samples in which it is
+exactly 0.
+
+\vspace{0.8in}
+
+## Question 4 (7 points)
+
+**(a)** (4 points) Describe what `boot_lasso` does: what is drawn and from
+what, how each bootstrap response $y^*$ is built, what is fit to it, and
+what is held fixed. What does the SD of the 1000 values of a coefficient
+estimate?
+
+\vspace{1.8in}
+
+**(b)** (3 points) No bootstrap value of the `lbph` coefficient is below
+0, but its kernel estimate puts 33% of its area there. Explain why, and say
+what the bandwidth $h$ has to do with it. Describe the distribution of the
+`lbph` coefficient as a mixture, and say why the SE is a poor summary of
+it.
+
+\vspace{1.6in}
+
+\newpage
+
+# Part E: Restrictions and penalties (9 points)
+
+## Values from your project (2 points)
+
+Question 5 uses these. From Task E, write down your lasso's slope for
+`lcavol`, and the value of $|\boldsymbol x_j^T \boldsymbol r| / n$ for the
+kept predictors.
+
+\vspace{0.8in}
+
+## Question 5 (7 points)
+
+**(a)** (4 points) The lasso minimizes
+$\|\boldsymbol y - \beta_0 - \boldsymbol X \boldsymbol\beta\|^2$ subject to
+$\sum_j |\beta_j| \le t$. Why is that restriction not one a quadratic
+program can take? How does writing $\beta_j = \beta_j^+ - \beta_j^-$ fix
+it, and why must both parts be at least 0?
+
+\vspace{1.8in}
+
+**(b)** (3 points) The three kept predictors all had
+$|\boldsymbol x_j^T \boldsymbol r| / n = 0.1845$, the $\lambda$ of Task C,
+and the dropped ones had less. Explain why, using $S$ from Question 3.
+What does this say about the bound at $\hat s = 0.44$ and the penalty at
+$\lambda = 0.1845$?
+
+\vspace{1.6in}
+
+\newpage
+
+# Part F: Big picture (5 points)
+
+## Question 6 (5 points)
+
+**(a)** (3 points) For each fit, name a method from the module you would
+use to compute it, and give one reason.
+
+1. A logistic regression with 6 predictors on 81 children.
+2. The same model on 200 million website visits, too many to hold in
+   memory at once.
+3. The lasso with 8 predictors at a given bound $t$, with exact zeros.
+
+\vspace{1.6in}
+
+**(b)** (2 points) Suppose the 97 men's `lpsa` values come from two
+groups, men with and without seminal vesicle invasion, but `svi` was not
+recorded. Describe how EM fits a mixture of two normals to `lpsa`: what
+the E step computes for each man, and what the M step computes from that.
+
+\vspace{1.6in}
+
