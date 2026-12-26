@@ -1,0 +1,442 @@
+---
+pagetitle: "Module 4 Practice Exam"
+output:
+  pdf_document: default
+header-includes:
+  - \usepackage{array}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+\newcommand{\E}[1]{\text{E}\left(#1\right)}
+\newcommand{\Var}[1]{\text{Var}\left(#1\right)}
+
+<!-- Numbers in the solutions come from 06-lasso.Rmd as rendered with its
+     seed, 20261210, which is the worked copy students have. Same format
+     as Exam 4: a title page that maps the parts, then Parts A-E each open
+     with 2 points for writing down values from the printed project,
+     followed by one 7-point question in two parts, and Part F is one
+     5-point question in two parts: 50 total. Part F's EM item stands in
+     for the EM half of day 4, which the practice project does not use. -->
+
+**DATASCI 406 FA 26 --- Module 4 Practice Exam**
+
+This practice exam asks about the Lasso practice project. Exam 4 has the
+same format and asks the same kinds of question about your own project, so
+work this one with your printed practice project in front of you.
+
+- 80 minutes, 50 points.
+- Paper notes only: your printed project and anything else on paper. No electronic devices.
+- Parts A to E each open with 2 points for writing down values from your printed project, then one 7-point question that uses them.
+- Part F is one 5-point question and uses no project values.
+- Before you start, flag the printout of each task's chunk. The table lists the values each part uses.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\small
+\begin{tabular}{|>{\raggedright\arraybackslash}p{1.45in}|c|c|>{\raggedright\arraybackslash}p{2.55in}|>{\raggedright\arraybackslash}p{1.15in}|}
+\hline
+\textbf{Part} & \textbf{Points} & \textbf{Page} & \textbf{Values to write down} & \textbf{Question} \\
+\hline
+A. Root finding & 9 & 2 & Task A: $\hat\gamma$ and the number of Newton steps from 0 & 1: two parts. Refers to Task A \\
+\hline
+B. Newton in $k$ dimensions & 9 & 3 & Task B: the number of IRLS steps and the SE of \texttt{start} & 2: two parts. Refers to Task B \\
+\hline
+C. Gradient methods & 9 & 4 & Task C: how far each gradient descent run ends from \texttt{glmnet} & 3: two parts. Refers to Tasks C and E \\
+\hline
+D. Density estimation & 9 & 5 & Task D: the bootstrap SE of \texttt{lbph} and its share of zeros & 4: two parts. Refers to Task D \\
+\hline
+E. Restrictions and penalties & 9 & 6 & Task E: the lasso's slope for \texttt{lcavol} and $\lambda$ & 5: two parts. Refers to Tasks C and E \\
+\hline
+F. Big picture & 5 & 7 & none & 6: two parts \\
+\hline
+\textbf{Total} & \textbf{50} & & & \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+
+Exam 4 opens with a page like this one. The questions start on the next page.
+
+\newpage
+
+**DATASCI 406 FA 26 --- Module 4 Practice Exam**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+# Part A: Root finding (9 points)
+
+## Values from your project (2 points)
+
+Question 1 uses these. From Task A, write down $\hat\gamma$ and the number
+of steps Newton took from $\gamma = 0$.
+
+<!-- answer-space: 0.8in -->
+
+### Solution
+
+1 pt each. $\hat\gamma = 0.145$, and 3 steps: it lands on $\hat\gamma$ at
+the second, and the third is 0. Accept 2.
+
+## Question 1 (7 points)
+
+$g(\gamma) = \sum_j \max(|b_j| - \gamma, 0) - t$, with
+$g'(\gamma) = -\#\{j : |b_j| > \gamma\}$. The largest $|b_j|$ is 0.69, for
+`lcavol`.
+
+**(a)** (4 points) Write Newton's update for $\gamma$. From $\gamma = 0$
+Newton landed exactly on $\hat\gamma$. Explain why, using the shape of $g$.
+Bisection on $[0, 0.69]$ would need 33 steps to reach a width of
+$10^{-10}$. Why so many more?
+
+<!-- answer-space: 1.8in -->
+
+**(b)** (3 points) From $\gamma = 0.8$ Newton returned `Inf`. What are
+$g'(0.8)$ and the first step? Give one way to compute $\hat\gamma$ that
+cannot fail this way, and say why it cannot.
+
+<!-- answer-space: 1.4in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: $\gamma \leftarrow \gamma - g(\gamma) / g'(\gamma)$: the point
+  where the tangent line at $\gamma$ crosses 0.
+- 2 pts: $g$ is a straight line between neighboring $|b_j|$, so once
+  $\gamma$ is between the same two $|b_j|$ as the root, the tangent line is
+  $g$ itself and the step lands on the root. From 0 the first step reached
+  that piece and the second landed on $\hat\gamma$.
+  - "Newton converges quadratically" with no use of the shape: 1 of the 2.
+    Quadratic convergence makes the error small, not 0.
+- 1 pt: bisection halves the bracket each step, one bit of accuracy per
+  step, and $0.69 / 2^{33} < 10^{-10}$. It uses only the sign of $g$, not
+  its slope.
+
+**(b)** 3 pts
+
+- 1 pt: every $|b_j|$ is below 0.8, so no term of $g$ is positive there:
+  $g$ is flat, $g'(0.8) = 0$, and the step $-g/g'$ divides by 0.
+- 2 pts: either of these, with its reason.
+  - Bisection or `uniroot` on $[0, 0.69]$: $g(0) > 0 > g(0.69)$, and each
+    step keeps a bracket with a sign change, so it never leaves the
+    interval where $g' \ne 0$.
+  - Newton from 0, or from anywhere below the root: $g$ is decreasing and
+    its slope only gets flatter to the right, so each step from the left
+    stops at or before the root and $g'$ is never 0 there.
+  - Step halving alone: 1 of the 2. Halving an infinite step is still
+    infinite; it needs a start where $g' \ne 0$.
+
+\newpage
+
+# Part B: Newton in $k$ dimensions (9 points)
+
+## Values from your project (2 points)
+
+Question 2 uses these. From Task B, write down the number of IRLS steps,
+and the standard error of the `start` coefficient.
+
+<!-- answer-space: 0.8in -->
+
+### Solution
+
+1 pt each. 7 steps, the same as `glm`, and SE 0.936.
+
+## Question 2 (7 points)
+
+**(a)** (4 points) Describe one step of `irls`. Starting from the current
+coefficients, say what is computed for each child, and which fit gives the
+next coefficients. Why is this the same as a Newton step for logistic
+regression?
+
+<!-- answer-space: 1.9in -->
+
+**(b)** (3 points) The weight of child $i$ is $w_i = p_i(1 - p_i)$. Which
+children get the most weight, and which almost none? Why is weighting by
+$w_i$ the right choice for the working response? The SE of 0.936 came from
+$(\boldsymbol X^T \boldsymbol W \boldsymbol X)^{-1}$ at the fit. What
+model assumption does it rest on?
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: for each child, $\eta_i$ from the current coefficients, then
+  $p_i = 1 / (1 + e^{-\eta_i})$.
+- 1 pt: the weight $w_i = p_i(1 - p_i)$ and the working response
+  $z_i = \eta_i + (y_i - p_i) / w_i$.
+- 1 pt: the next coefficients are the weighted least squares fit of $z$ on
+  the six predictors with weights $w_i$, `lm(z ~ X, weights = w)`. Stop
+  when the squared change is below $10^{-6}$.
+- 1 pt: the logit is the canonical link, so the Hessian
+  $-\boldsymbol X^T \boldsymbol W \boldsymbol X$ does not involve $y$ and
+  equals its expected value. Fisher scoring, which is IRLS, uses the
+  expected Hessian, so here it takes exactly Newton's steps.
+
+**(b)** 3 pts
+
+- 1 pt: the most weight, 0.25, goes to children with $p_i$ near 0.5;
+  almost none to children whose fitted probability is near 0 or 1.
+- 1 pt: $\Var{z_i} = p_i(1 - p_i) / w_i^2 = 1 / w_i$, so weighting by $w_i$
+  weights each working response by the inverse of its variance. A child the
+  model is sure of has a working response that swings far from $\eta_i$
+  whenever the outcome is a surprise.
+- 1 pt: that each $y_i$ is Bernoulli with mean $p_i$ and the children are
+  independent: the variance of the score is then
+  $\boldsymbol X^T \boldsymbol W \boldsymbol X$, the information.
+  - Welcome but not required: for a 0/1 outcome the variance is
+    $p_i(1 - p_i)$ whenever the mean is right, so the sandwich would agree.
+
+\newpage
+
+# Part C: Gradient methods (9 points)
+
+## Values from your project (2 points)
+
+Question 3 uses these. From Task C, write down how far gradient descent
+ended from `glmnet`'s fit with $\eta = 0.1$ and with $\eta = 0.01$.
+
+<!-- answer-space: 0.8in -->
+
+### Solution
+
+1 pt each. 0.031 and 0.0033.
+
+## Question 3 (7 points)
+
+$$S(\beta_0, \boldsymbol\beta) = \frac{1}{2n} \sum_{i=1}^n (y_i - \beta_0 - \boldsymbol x_i^T \boldsymbol\beta)^2 + \lambda \sum_{j=1}^8 |\beta_j|, \qquad \lambda = 0.1845.$$
+
+**(a)** (4 points) Describe one step of gradient descent on $S$: the two
+parts of `grad_S`, and how $\eta$ enters the step. Why did $\eta = 0.01$
+end about ten times closer to `glmnet`'s fit than $\eta = 0.1$?
+
+<!-- answer-space: 1.8in -->
+
+**(b)** (3 points) `glmnet` set 5 slopes to exactly 0, and gradient
+descent and BFGS set none. Why can gradient descent not land on 0? How does
+the quadratic program of Task E get exact zeros?
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: the gradient of the squared error part,
+  $-\frac1n \boldsymbol Z^T (\boldsymbol y - \boldsymbol Z \boldsymbol\theta)$,
+  the negative average, over the men, of the residual times each column
+  of $\boldsymbol Z$.
+- 1 pt: the penalty part, $\lambda\,\text{sign}(\beta_j)$ for each slope
+  and 0 for the intercept, which is not penalized.
+- 1 pt: the step moves against the gradient by $\eta$ times it:
+  $\boldsymbol\theta \leftarrow \boldsymbol\theta - \eta \nabla S$.
+- 1 pt: near the minimum the iterates do not settle, because the penalty's
+  slope jumps at 0. A slope near 0 is pushed back and forth across it by
+  about $\eta\lambda$ each step, so the error is in proportion to $\eta$:
+  $0.1 \times 0.18 \approx 0.02$ against $0.002$.
+  - "A smaller step is more accurate" with no reason: 0 for this point.
+
+**(b)** 3 pts
+
+- 1 pt: $|\beta_j|$ has no derivative at 0, and its slope jumps from
+  $-\lambda$ to $\lambda$. A step lands on exactly 0 only if it happens to
+  cancel exactly, so the slopes that should be 0 are left near 0, at about
+  $\eta\lambda$ for gradient descent and $10^{-5}$ for BFGS. BFGS also
+  assumes $S$ is smooth.
+- 2 pts: the QP writes $\beta_j = \beta_j^+ - \beta_j^-$ with the
+  restrictions $\beta_j^+, \beta_j^- \ge 0$. A slope of 0 is a point where
+  both restrictions hold with equality, a corner of the feasible set, and a
+  QP solver finds the optimum there exactly, rather than approaching it.
+  - "The QP has a constraint instead of a penalty" with no mention of the
+    split or the restrictions at 0: 1 of the 2.
+
+\newpage
+
+# Part D: Density estimation (9 points)
+
+## Values from your project (2 points)
+
+Question 4 uses these. From Task D, write down the bootstrap SE of the
+`lbph` coefficient and the share of bootstrap samples in which it is
+exactly 0.
+
+<!-- answer-space: 0.8in -->
+
+### Solution
+
+1 pt each. SE 0.034, and 0.65.
+
+## Question 4 (7 points)
+
+**(a)** (4 points) Describe what `boot_lasso` does: what is drawn and from
+what, how each bootstrap response $y^*$ is built, what is fit to it, and
+what is held fixed. What does the SD of the 1000 values of a coefficient
+estimate?
+
+<!-- answer-space: 1.8in -->
+
+**(b)** (3 points) No bootstrap value of the `lbph` coefficient is below
+0, but its kernel estimate puts 33% of its area there. Explain why, and say
+what the bandwidth $h$ has to do with it. Describe the distribution of the
+`lbph` coefficient as a mixture, and say why the SE is a poor summary of
+it.
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: fit least squares once and keep the fitted values $\hat y$ and the
+  97 residuals.
+- 1 pt: draw 97 residuals with replacement from them, and set
+  $y^* = \hat y + e^*$.
+- 1 pt: fit the lasso with `glmnet` to $(\boldsymbol X, y^*)$ at the same
+  $\lambda = 0.1845$, and keep the 9 coefficients. $\boldsymbol X$ and
+  $\lambda$ are fixed; repeat 1000 times.
+- 1 pt: the SD estimates the SE of the coefficient: how much it would vary
+  across new responses for the same 97 men, with errors like the
+  residuals.
+  - Resampling the 97 rows instead: 1 of the first 3 points lost. That is
+    a correct bootstrap but not the one in Task D.
+
+**(b)** 3 pts
+
+- 1 pt: the kernel estimate puts a normal bump of width $h$ on every
+  bootstrap value. 65% of the values are exactly 0, and half of each of
+  their bumps lies below 0, so about $0.65 / 2 = 0.33$ of the area is
+  below 0.
+- 1 pt: $h$ sets the width of the bumps: a smaller $h$ narrows the spike
+  at 0 but never removes the area below 0. A kernel estimate assumes a
+  continuous density, and a point mass has none.
+- 1 pt: a mixture of a point mass at 0 with weight 0.65 and a density on
+  positive values with weight 0.35. One SD cannot describe a spike plus a
+  spread; the share of zeros and the spread of the positive values can.
+
+\newpage
+
+# Part E: Restrictions and penalties (9 points)
+
+## Values from your project (2 points)
+
+Question 5 uses these. From Task E, write down your lasso's slope for
+`lcavol`, and the value of $|\boldsymbol x_j^T \boldsymbol r| / n$ for the
+kept predictors.
+
+<!-- answer-space: 0.8in -->
+
+### Solution
+
+1 pt each. 0.559, and 0.1845.
+
+## Question 5 (7 points)
+
+**(a)** (4 points) The lasso minimizes
+$\|\boldsymbol y - \beta_0 - \boldsymbol X \boldsymbol\beta\|^2$ subject to
+$\sum_j |\beta_j| \le t$. Why is that restriction not one a quadratic
+program can take? How does writing $\beta_j = \beta_j^+ - \beta_j^-$ fix
+it, and why must both parts be at least 0?
+
+<!-- answer-space: 1.8in -->
+
+**(b)** (3 points) The three kept predictors all had
+$|\boldsymbol x_j^T \boldsymbol r| / n = 0.1845$, the $\lambda$ of Task C,
+and the dropped ones had less. Explain why, using $S$ from Question 3.
+What does this say about the bound at $\hat s = 0.44$ and the penalty at
+$\lambda = 0.1845$?
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 4 pts
+
+- 1 pt: a QP needs linear restrictions, $\boldsymbol A^T \boldsymbol z \ge
+  \boldsymbol b$, and $|\beta_j|$ is not linear in $\beta_j$.
+- 1 pt: with $\beta_j = \beta_j^+ - \beta_j^-$ and both parts at least 0,
+  the restriction becomes $\sum_j (\beta_j^+ + \beta_j^-) \le t$, which is
+  linear in the 16 new unknowns.
+- 1 pt: without $\beta_j^\pm \ge 0$ the sum $\beta_j^+ + \beta_j^-$ could
+  be made small or negative for any $\beta_j$, and the bound would
+  restrict nothing. With them, at the optimum one of the two is 0 and the
+  sum is $|\beta_j|$.
+- 1 pt: the objective is quadratic in
+  $\boldsymbol z = (\beta_0, \boldsymbol\beta^+, \boldsymbol\beta^-)$,
+  with $\boldsymbol D = \boldsymbol Z^T \boldsymbol Z$ and
+  $\boldsymbol d = \boldsymbol Z^T \boldsymbol y$ for
+  $\boldsymbol Z = [\boldsymbol 1, \boldsymbol X, -\boldsymbol X]$.
+  The intercept is not split, so it is not restricted.
+
+**(b)** 3 pts
+
+- 1 pt: raising $|\beta_j|$ from 0 lowers the squared error part of $S$ at
+  the rate $|\boldsymbol x_j^T \boldsymbol r| / n$ and raises the penalty
+  at the rate $\lambda$.
+- 1 pt: a predictor whose rate is below $\lambda$ costs more than it
+  gains, so it stays at 0. A kept predictor is moved until the two rates
+  are equal, so all three have rate exactly $\lambda$.
+- 1 pt: so the lasso fit with the bound $\hat s = 0.44$ is the minimum of
+  $S$ with $\lambda = 0.1845$: each bound has a penalty that gives the same
+  fit, and $\lambda$ is the price of the bound.
+
+\newpage
+
+# Part F: Big picture (5 points)
+
+## Question 6 (5 points)
+
+**(a)** (3 points) For each fit, name a method from the module you would
+use to compute it, and give one reason.
+
+1. A logistic regression with 6 predictors on 81 children.
+2. The same model on 200 million website visits, too many to hold in
+   memory at once.
+3. The lasso with 8 predictors at a given bound $t$, with exact zeros.
+
+<!-- answer-space: 1.6in -->
+
+**(b)** (2 points) Suppose the 97 men's `lpsa` values come from two
+groups, men with and without seminal vesicle invasion, but `svi` was not
+recorded. Describe how EM fits a mixture of two normals to `lpsa`: what
+the E step computes for each man, and what the M step computes from that.
+
+<!-- answer-space: 1.6in -->
+
+### Solution
+
+**(a)** 3 pts, 1 each.
+
+1. Newton's method, as IRLS or `glm`: 7 parameters make the Hessian
+   cheap, and Newton converges in a few steps.
+2. Stochastic gradient descent: each step uses one visit (or a small
+   batch), so the data never have to be in memory together, and one pass
+   can be enough. A full gradient or Hessian needs every row each step.
+3. A quadratic program, `solve.QP` with the split
+   $\beta_j = \beta_j^+ - \beta_j^-$, or `glmnet` at the matching
+   $\lambda$: both give exact zeros, which gradient descent and BFGS do
+   not.
+
+- Accept any method that works with a correct reason, such as BFGS for 1.
+
+**(b)** 2 pts
+
+- 1 pt: the E step computes, for each man, the probability $\tau_i$ that
+  he came from the second group, by Bayes' rule from the current shares,
+  means and SDs:
+  $\tau_i = p_2 \phi(x_i; \mu_2, \sigma_2) / \sum_j p_j \phi(x_i; \mu_j, \sigma_j)$.
+- 1 pt: the M step sets each group's share to the average of its $\tau$,
+  and its mean and SD to the weighted mean and SD of `lpsa` with weights
+  $\tau_i$ (or $1 - \tau_i$). Repeat until the log-likelihood stops
+  rising; it never goes down.

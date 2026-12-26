@@ -1,0 +1,75 @@
+---
+pagetitle: "Quiz 4.3: General Optimization"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.3**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+What is the major difference between gradient descent and Newton's method when optimizing a loss function?
+
+1. Gradient descent does not need the Hessian matrix of pairwise partial derivatives.
+1. Gradient descent does not need the derivative of the loss function.
+1. Gradient descent minimizes while Newton's method maximizes.
+1. Gradient descent repeatedly shrinks an interval while Newton's method follows a path.
+
+## Question 2 (1 point)
+
+A network's input $x$ ranges from 0 to 5000. Gradient descent on the raw
+$x$ takes thousands of steps. On the standardized $x$ it takes a few dozen.
+Newton's method takes the same number either way. Why?
+
+1. Values near 5000 overflow in gradient descent, but Newton's method avoids overflow.
+1. Outliers in $x$ slow gradient descent, but Newton's method is not affected by them.
+1. Newton's method takes fewer steps, so less rounding error builds up along the way.
+1. No single $\eta$ suits every parameter, but Newton's Hessian sets the step for each.
+
+## Question 3 (1 point)
+
+A model with 31 parameters is fit to 50 million rows, and computing
+$\nabla S$ once takes 10 seconds. Why might one pass of stochastic gradient
+descent (SGD) be preferred to conjugate gradients (CG)?
+
+1. SGD finds the exact minimum, while CG only approximates it.
+1. CG needs the Hessian, which is too large for 50 million rows.
+1. One pass of SGD costs about one full gradient, but takes 50 million steps.
+1. SGD's steps never increase $S$, while CG's can.
+
+## Question 4 (1 point)
+
+`x` holds 100 observations. An analyst wants the normal MLE of the mean
+and the log of the SD, and runs
+
+```r
+loglik <- function(theta, x) {
+  sum(dnorm(x, mean = theta[1], sd = exp(theta[2]), log = TRUE))
+}
+fit <- optim(c(0, 0), loglik, x = x, method = "BFGS")
+```
+
+`fit$par` is $(-27.0, -278.0)$, `fit$value` is $-1.4 \times 10^{246}$, and
+`fit$convergence` is 0. What went wrong?
+
+1. BFGS needs a gradient function passed as `gr`.
+1. `optim` minimizes, so it drove the log-likelihood down instead of up.
+1. `optim` cannot pass `x` to `loglik`, so `x` must be a global variable.
+1. The start `c(0, 0)` is too far from the MLE.
+

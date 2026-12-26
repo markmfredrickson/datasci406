@@ -1,0 +1,333 @@
+---
+title: "The Lasso: Module 4 Practice Project"
+author: "Your Name, Your Uniqname"
+output:
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, error = TRUE, fig.width = 7, fig.height = 3)
+library(tidyverse)
+library(quadprog)
+library(glmnet)
+
+# The worked copy shows only the solution code, so it hides the chunks with
+# stubs. It is the copy whose source still has solution blocks.
+src <- knitr::current_input(dir = TRUE)
+worked <- !is.null(src) && any(grepl("^### Solution", readLines(src)))
+knitr::opts_hooks$set(skeleton = function(options) {
+  if (worked) options$eval <- options$include <- FALSE
+  options
+})
+```
+
+# Directions
+
+This project uses the data and examples of
+
+> Tibshirani, R. (1996). Regression shrinkage and selection via the lasso.
+> *Journal of the Royal Statistical Society, Series B*, 58(1), 267--288.
+
+The paper introduced the lasso: least squares subject to
+$\sum_j |\beta_j| \le t$. It writes the bound as a fraction of the least
+squares slopes' total, $s = t / \sum_j |\hat\beta^\circ_j|$, so $s = 1$ is
+least squares and $s = 0$ sets every slope to 0.
+
+The project has one task for each video of the module. The practice exam
+asks about this document, the same way the exam asks about your project.
+
+Each task has a chunk with a function for you to write and code that uses
+it. Write the function, and write your answers after each **Answer:**.
+Until you write a function, the code after it shows wrong values or an
+error.
+
+# The Data
+
+97 men about to have their prostate removed (Stamey et al., 1989). The
+response is `lpsa`, the log of prostate specific antigen. The eight
+predictors are standardized, as in the paper.
+
+The paper's copy of the data records man 32's prostate as 449 g
+(`lweight` 6.1); later copies correct it to 45 g. The code uses the
+paper's value so that the numbers match its tables.
+
+```{r data}
+prostate <- read.csv("../../data/prostate.csv")
+prostate$lweight[32] <- 6.1076
+X <- scale(as.matrix(prostate[, 1:8]))
+y <- prostate$lpsa
+n <- length(y)
+
+b_ols <- coef(lm(y ~ X))[-1]          # least squares slopes
+names(b_ols) <- colnames(X)
+t_hat <- 0.44 * sum(abs(b_ols))       # the paper's bound, s = 0.44
+```
+
+# Part A: Root Finding
+
+If the eight predictors were uncorrelated, the lasso would have a closed
+form. Each least squares slope $b_j$ moves toward 0 by the same amount
+$\gamma$, and stops at 0:
+$$\hat\beta_j = \text{sign}(b_j) \max(|b_j| - \gamma, 0).$$
+$\gamma$ is the value at which the slopes use up the bound, the root of
+$$g(\gamma) = \sum_j \max(|b_j| - \gamma, 0) - t, \qquad g'(\gamma) = -\#\{j : |b_j| > \gamma\}.$$
+$g$ is decreasing, and its graph is a straight line between neighboring
+values of $|b_j|$. The predictors here are correlated, so this is not the
+lasso fit; Part E compares the two.
+
+`newton` is from project Part A, and also stops when an iterate is
+infinite.
+
+```{r newton}
+newton <- function(g, dg, x0, tol = 1e-10, maxit = 50) {
+  x <- x0
+  for (i in 1:maxit) {
+    x[i + 1] <- x[i] - g(x[i]) / dg(x[i])
+    if (!is.finite(x[i + 1]) || abs(x[i + 1] - x[i]) < tol) break
+  }
+  x
+}
+```
+
+## Task A
+
+- Write `g` and `dg` with $t$ = `t_hat` and $b_j$ = `b_ols`.
+- Run the chunk. It runs Newton from $\gamma = 0$ and from $\gamma = 0.8$,
+  prints the $|b_j|$, and computes the fit.
+- How many steps does Newton take from 0? Why does it land exactly on the
+  root? How many steps would bisection on $[0, \max_j |b_j|]$ take to reach
+  a width of $10^{-10}$?
+- Why does Newton fail from 0.8?
+
+```{r a, skeleton = TRUE}
+g <- function(gam) 0
+dg <- function(gam) -1
+
+newton(g, dg, 0)
+newton(g, dg, 0.8)
+sort(abs(b_ols))
+ceiling(log2(max(abs(b_ols)) / 1e-10))
+gam <- uniroot(g, c(0, max(abs(b_ols))), tol = 1e-12)$root
+b_unc <- sign(b_ols) * pmax(abs(b_ols) - gam, 0)
+round(c(gamma = gam, b_unc), 3)
+```
+
+**Answer:**
+
+# Part B: Newton in $k$ Dimensions
+
+Section 8 of the paper fits the lasso to a logistic regression by IRLS. The
+example is kyphosis, a curve of the spine, after surgery on 81 children:
+`Age` in months, `Number` of vertebrae involved, and `Start`, the first
+vertebra operated on. As in the paper, each predictor is centered and
+squared, and the six columns are standardized. The paper's copy had 83
+children, so its numbers differ from these. This task fits the logistic
+regression without the lasso.
+
+```{r kyphosis}
+data(kyphosis, package = "rpart")
+kx <- scale(kyphosis[, c("Age", "Number", "Start")], scale = FALSE)
+Xk <- scale(cbind(kx, kx^2))
+colnames(Xk) <- c("age", "number", "start", "age2", "number2", "start2")
+yk <- as.numeric(kyphosis$Kyphosis == "present")
+```
+
+For a logistic regression with
+$\eta_i = \beta_0 + \boldsymbol x_i^T \boldsymbol\beta$ and
+$p_i = 1 / (1 + e^{-\eta_i})$, each IRLS step is the weighted least squares
+fit of the working response $z_i = \eta_i + (y_i - p_i) / w_i$ on
+$\boldsymbol x_i$, with weights $w_i = p_i(1 - p_i)$.
+
+## Task B
+
+- Write `irls(X, y)`. Start from $\beta_0 = \log(\bar y / (1 - \bar y))$
+  and slopes 0, and stop when
+  $\|\boldsymbol\beta^{\text{new}} - \boldsymbol\beta^{\text{old}}\|^2 < 10^{-6}$,
+  the paper's rule. Return the coefficients with the number of steps.
+- Run the chunk. It compares your fit with `glm`, and computes the
+  standard errors from $(\boldsymbol X^T \boldsymbol W \boldsymbol X)^{-1}$
+  beside `summary`'s.
+- The paper says IRLS "is equivalent to a Newton-Raphson algorithm". Why is
+  that true for logistic regression?
+- Which children get the most weight in a step, and which get almost none?
+
+```{r b, skeleton = TRUE}
+irls <- function(X, y, tol = 1e-6, maxit = 50) {
+  list(coef = rep(0, ncol(X) + 1), steps = 0)
+}
+
+fit_k <- irls(Xk, yk)
+glm_k <- glm(yk ~ Xk, family = binomial)
+pk <- fitted(glm_k)
+Zk <- cbind(1, Xk)
+se_k <- sqrt(diag(solve(t(Zk) %*% (pk * (1 - pk) * Zk))))
+round(cbind(irls = fit_k$coef, glm = coef(glm_k), se = se_k,
+            glm_se = summary(glm_k)$coefficients[, 2]), 3)
+c(irls = fit_k$steps, glm = glm_k$iter)
+```
+
+**Answer:**
+
+# Part C: Gradient Methods
+
+The lasso's **penalty form** minimizes
+$$S(\beta_0, \boldsymbol\beta) = \frac{1}{2n} \sum_{i=1}^n (y_i - \beta_0 - \boldsymbol x_i^T \boldsymbol\beta)^2 + \lambda \sum_{j=1}^8 |\beta_j|.$$
+At $\lambda = 0.1845$ its minimum is the paper's fit at $\hat s = 0.44$;
+Part E shows why. `glmnet` with `standardize = FALSE` minimizes this $S$.
+
+$|\beta_j|$ has no derivative at 0. Away from 0 its derivative is
+$\text{sign}(\beta_j)$, and R's `sign(0)` is 0. With
+$\boldsymbol Z = [\boldsymbol 1, \boldsymbol X]$ and
+$\boldsymbol\theta = (\beta_0, \boldsymbol\beta)$,
+$$\nabla S(\boldsymbol\theta) = -\frac{1}{n} \boldsymbol Z^T (\boldsymbol y - \boldsymbol Z \boldsymbol\theta) + \lambda \begin{pmatrix} 0 \\ \text{sign}(\boldsymbol\beta) \end{pmatrix}.$$
+
+```{r gd}
+lam <- 0.1845
+Z <- cbind(1, X)
+grad_descent <- function(grad, t0, eta, tol = 1e-6, maxit = 2000) {
+  path <- matrix(t0, nrow = 1)
+  for (i in 1:maxit) {
+    g <- grad(path[i, ])
+    path <- rbind(path, path[i, ] - eta * g)
+    if (!all(is.finite(g)) || max(abs(g)) < tol) break   # overflow, or converged
+  }
+  path
+}
+```
+
+## Task C
+
+- Write `S` and `grad_S`.
+- Run the chunk. It runs 2000 steps of gradient descent from 0 with
+  $\eta = 0.1$ and $\eta = 0.01$, and BFGS with `optim`, and prints each
+  fit beside `glmnet`'s.
+- How close does each method come to `glmnet`'s fit? How many slopes does
+  each set to exactly 0?
+- Why do gradient descent and BFGS set no slope to exactly 0?
+
+```{r c, skeleton = TRUE}
+S <- function(th) 0
+grad_S <- function(th) rep(0, 9)
+
+last <- \(path) path[nrow(path), ]
+fits_c <- rbind(gd_0.1 = last(grad_descent(grad_S, rep(0, 9), 0.1)),
+                gd_0.01 = last(grad_descent(grad_S, rep(0, 9), 0.01)),
+                bfgs = optim(rep(0, 9), S, grad_S, method = "BFGS")$par,
+                glmnet = as.vector(coef(glmnet(X, y, lambda = lam,
+                                               standardize = FALSE))))
+colnames(fits_c) <- c("intercept", colnames(X))
+signif(fits_c, 2)
+cbind(S = apply(fits_c, 1, S), zeros = rowSums(fits_c[, -1] == 0))
+```
+
+**Answer:**
+
+# Part D: Density Estimation
+
+Section 2.5 of the paper estimates the lasso's standard errors by
+resampling the residuals of the least squares fit, keeping $\hat s$ fixed.
+Here $\lambda$ is kept fixed instead, so `glmnet` can fit each sample. In
+each sample $y^* = \hat y + e^*$, with $e^*$ drawn with replacement from the
+least squares residuals.
+
+The kernel estimate with a normal kernel is
+$$\hat f_h(t) = \frac{1}{B} \sum_{b=1}^B \frac{1}{h} \phi\left(\frac{t - x_b}{h}\right).$$
+
+## Task D
+
+- Write `boot_lasso(X, y, lambda, B)`, which returns a `B` by 9 matrix of
+  `glmnet` fits at `lambda`, one row per bootstrap sample. Write
+  `kde(t, x, h)`, which returns $\hat f_h$ at each point of `t`.
+- Run the chunk. It reports each coefficient's estimate, bootstrap SE and
+  share of samples in which it is exactly 0. It plots the bootstrap values
+  of `lcavol` and `lbph` with the kernel estimate (red), at
+  $h =$ `bw.nrd0`, and the normal with the bootstrap SE (blue). Last, it
+  computes the share of each kernel estimate's area below 0.
+- For `lcavol`, do the kernel estimate and the normal agree?
+- No bootstrap value of `lbph` is below 0. Why does its kernel estimate put
+  area there? Describe the distribution of `lbph`'s coefficient as a
+  mixture.
+
+```{r d, skeleton = TRUE}
+boot_lasso <- function(X, y, lambda, B) {
+  matrix(0, B, ncol(X) + 1)
+}
+kde <- function(t, x, h) rep(0, length(t))
+
+set.seed(20261210)
+bt <- boot_lasso(X, y, lam, 1000)
+colnames(bt) <- c("intercept", colnames(X))
+round(cbind(estimate = fits_c["glmnet", ], se = apply(bt, 2, sd),
+            zero = colMeans(bt == 0)), 3)
+
+curves <- map(c("lcavol", "lbph"), \(v) {
+  x <- bt[, v]
+  t <- seq(min(x) - 0.1, max(x) + 0.1, length.out = 400)
+  tibble(coef = v, t, kernel = kde(t, x, bw.nrd0(x)),
+         normal = dnorm(t, mean(x), sd(x)))
+}) |> list_rbind()
+tibble(coef = rep(c("lcavol", "lbph"), each = nrow(bt)),
+       value = c(bt[, "lcavol"], bt[, "lbph"])) |>
+  ggplot(aes(value)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 40, fill = "gray80") +
+  geom_line(aes(t, kernel), data = curves, color = "red") +
+  geom_line(aes(t, normal), data = curves, color = "blue") +
+  facet_wrap(~ coef, scales = "free")
+map_dbl(c(lcavol = "lcavol", lbph = "lbph"),
+        \(v) mean(pnorm(0, bt[, v], bw.nrd0(bt[, v]))))
+```
+
+**Answer:**
+
+# Part E: Restrictions and Penalties
+
+Section 6 of the paper gives David Gay's way to compute the lasso. Write
+each slope as $\beta_j = \beta_j^+ - \beta_j^-$ with
+$\beta_j^+, \beta_j^- \ge 0$. The bound becomes
+$\sum_j (\beta_j^+ + \beta_j^-) \le t$, which is linear, so the lasso is a
+quadratic program.
+
+With an intercept that is not restricted, the unknowns are
+$\boldsymbol z = (\beta_0, \boldsymbol\beta^+, \boldsymbol\beta^-)$ and the
+fitted values are $\boldsymbol Z \boldsymbol z$, where
+$\boldsymbol Z = [\boldsymbol 1, \boldsymbol X, -\boldsymbol X]$. Minimize
+$$\frac12 \|\boldsymbol y - \boldsymbol Z \boldsymbol z\|^2
+\quad\text{subject to}\quad
+\sum_j (\beta_j^+ + \beta_j^-) \le t, \quad \boldsymbol\beta^+, \boldsymbol\beta^- \ge \boldsymbol 0.$$
+
+## Task E
+
+- Write `lasso_qp(X, y, t)`, which returns
+  $(\beta_0, \beta_1, \ldots, \beta_p)$. `solve.QP` takes
+  $\boldsymbol D = \boldsymbol Z^T \boldsymbol Z$ and
+  $\boldsymbol d = \boldsymbol Z^T \boldsymbol y$. $\boldsymbol D$ is
+  singular, because the columns of $\boldsymbol X$ and $-\boldsymbol X$
+  cancel, so add `1e-8` to its diagonal.
+- Run the chunk. It compares least squares, the formula of Part A, your
+  lasso at the paper's $\hat s = 0.44$, and the lasso column of the paper's
+  Table 1. Then it computes $|\boldsymbol x_j^T \boldsymbol r| / n$ for
+  each predictor, with $\boldsymbol r$ the lasso's residuals.
+- Does your fit match the paper's? How does it differ from Part A's fit,
+  and why is Part A's formula not the lasso here?
+- The kept predictors all have $|\boldsymbol x_j^T \boldsymbol r| / n$ equal
+  to the $\lambda$ of Part C, and the dropped ones have less. Explain why,
+  using $S$ from Part C.
+
+```{r e, skeleton = TRUE}
+lasso_qp <- function(X, y, t) {
+  rep(0, ncol(X) + 1)
+}
+
+b_lasso <- lasso_qp(X, y, t_hat)
+fits_e <- cbind(ols = coef(lm(y ~ X)),
+                part_a = c(mean(y), b_unc),
+                lasso = b_lasso,
+                paper = c(2.48, 0.56, 0.10, 0, 0, 0.16, 0, 0, 0))
+rownames(fits_e) <- c("intercept", colnames(X))
+round(fits_e, 3)
+r <- y - cbind(1, X) %*% b_lasso
+round(abs(drop(t(X) %*% r)) / n, 4)
+```
+
+**Answer:**
+

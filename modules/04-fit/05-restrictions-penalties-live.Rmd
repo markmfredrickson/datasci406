@@ -1,0 +1,224 @@
+---
+title: "Restrictions and Penalties: Through Part E"
+author: "Mark M. Fredrickson (mfredric@umich.edu)"
+institute: "Computational Methods in Statistics and Data Science (DATASCI 406)"
+date: "Module 4: Fit, Session 5"
+output:
+  beamer_presentation:
+    slide_level: 2
+    keep_tex: false
+    includes:
+      in_header: ../preamble.tex
+classoption: "aspectratio=169"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, out.width = "100%")
+options(width = 60, digits = 4)
+set.seed(20261208)
+library(tidyverse)
+library(boot)
+library(quadprog)
+library(glmnet)
+```
+
+## Today
+
+| Concept | Project |
+|---|---|
+| linear programs | E.1 |
+| quadratic programs and restricted least squares | E.2 |
+| penalties, the lasso and choosing $\lambda$ | E.3 |
+
+More depth and additional concepts covered in video.
+
+## Restrictions and Penalties
+
+- Days 1 to 4: every parameter value is allowed, and the fit is where the gradient is zero.
+- A **restriction** rules some values out: $\beta_j \ge 0$, $\sum_j \beta_j = 1$, $\sum_j |\beta_j| \le t$.
+- A **penalty** charges for them instead: add $\lambda \sum_j |\beta_j|$ to the loss.
+
+# Linear Programs
+
+## Linear Program
+
+$$\text{minimize } \bm c^T \bm z \quad \text{subject to linear constraints}, \;\; \bm z \ge \bm 0.$$
+
+```{r lp-toy-plot, echo=FALSE, fig.height=1.6, fig.width=6}
+contours <- tibble(v = seq(-6, 18, by = 1.5))
+feasible <- tibble(z1 = c(0, 0, 1.5, 3, 4.5, 4.5), z2 = c(3, 2, 0.5, 0, 0, 3))
+ggplot() +
+  geom_hline(yintercept = 0, color = "gray60") +
+  geom_vline(xintercept = 0, color = "gray60") +
+  geom_polygon(aes(z1, z2), data = feasible, fill = "gray80") +
+  geom_abline(aes(intercept = v / 3, slope = -2 / 3, color = v),
+              data = contours, alpha = 0.5) +
+  geom_abline(intercept = 1.5, slope = -2 / 3, color = "red", linewidth = 0.9) +
+  annotate("point", 1.5, 0.5, color = "red", size = 2.5) +
+  scale_color_viridis_c(guide = "none") +
+  coord_fixed(xlim = c(-1, 4.5), ylim = c(-1, 3), expand = FALSE) +
+  labs(x = expression(z[1]), y = expression(z[2]))
+```
+
+- Cheapest meal of rice and beans with enough energy and protein: $(1.5, 0.5)$.
+
+## From Inequalities to Equalities
+
+We give `simplex` equalities, $\bm A_3 \bm z = \bm b_3$. Subtract a **surplus** $s_i \ge 0$, the amount by which the meal exceeds the minimum, from each $\ge$ constraint:
+$$\begin{aligned}
+500 z_1 + 500 z_2 \ge 1000 \quad &\to \quad 500 z_1 + 500 z_2 - s_1 = 1000 \\
+5 z_1 + 15 z_2 \ge 15 \quad &\to \quad 5 z_1 + 15 z_2 - s_2 = 15
+\end{aligned}$$
+
+- The variables are now $(z_1, z_2, s_1, s_2)$, all $\ge 0$.
+
+## `simplex`
+
+`simplex` minimizes $\bm a^T \bm z$ subject to $\bm A_3 \bm z = \bm b_3$, $\bm z \ge \bm 0$. `maxi = TRUE` maximizes.
+
+Variables in the order $(z_1, z_2, s_1, s_2)$. Each surplus costs nothing and has a $-1$ in its own row of $\bm A_3$:
+
+```{r lp-toy}
+lp <- simplex(a = c(2, 3, 0, 0),             # surplus costs nothing
+              A3 = rbind(c(500, 500, -1, 0),  # kcal
+                         c(5, 15, 0, -1)),    # protein (g)
+              b3 = c(1000, 15))
+c(lp$soln, value = lp$value, solved = lp$solved)
+```
+
+The surpluses `x3` and `x4` are 0, so both minimums are met exactly. Check `solved` is 1.
+
+## Upper Limits
+
+`A1` and `b1` take $\le$ constraints, $\bm A_1 \bm z \le \bm b_1$. At most 2 servings of rice:
+
+```{r lp-toy-le}
+lp <- simplex(a = c(2, 3, 0, 0),
+              A1 = rbind(c(1, 0, 0, 0)), b1 = 2,   # rice <= 2
+              A3 = rbind(c(500, 500, -1, 0), c(5, 15, 0, -1)),
+              b3 = c(1000, 15))
+c(lp$soln, slack = lp$slack, solved = lp$solved)
+```
+
+- `A1` needs a column for every variable, so the surpluses get 0s.
+- `$slack` is the unused amount of each $\le$ constraint: 0.5 servings of rice.
+
+##  {.standout}
+
+Complete E.1
+
+# Quadratic Programs
+
+## Quadratic Program
+
+$$\text{minimize } \tfrac12 \bm\beta^T \bm D \bm\beta - \bm d^T \bm\beta \quad \text{subject to } \bm A^T \bm\beta \ge \bm b.$$
+
+- Least squares: $\tfrac12 \|\bm y - \bm X \bm\beta\|^2$ gives $\bm D = \bm X^T \bm X$ and $\bm d = \bm X^T \bm y$.
+- With no restrictions, $\bm D^{-1} \bm d$ is ordinary least squares.
+- `quadprog::solve.QP(Dmat, dvec, Amat, bvec, meq = 0)`: each column of `Amat` is one restriction, and the first `meq` are equalities.
+
+## Where the Solution Lands
+
+```{r nnls-plot, echo=FALSE, fig.height=1.9, fig.width=6}
+aq <- na.omit(airquality[, c("Ozone", "Temp", "Wind")])
+Xs <- scale(cbind(Temp = aq$Temp, Wind = aq$Wind))
+yo <- aq$Ozone - mean(aq$Ozone)
+D <- crossprod(Xs); d <- crossprod(Xs, yo)
+b_ols <- drop(solve(D, d))
+b_nn <- solve.QP(D, d, diag(2), c(0, 0))$solution
+grid <- expand_grid(b1 = seq(-5, 25, length.out = 120),
+                    b2 = seq(-15, 8, length.out = 120)) |>
+  mutate(sse = map2_dbl(b1, b2, \(u, v) sum((yo - Xs %*% c(u, v))^2)))
+ggplot(grid, aes(b1, b2)) +
+  annotate("rect", xmin = 0, xmax = 25, ymin = 0, ymax = 8, fill = "gray85") +
+  geom_contour(aes(z = sse), bins = 12, color = "gray50") +
+  annotate("point", b_ols[1], b_ols[2], size = 2) +
+  annotate("point", b_nn[1], b_nn[2], color = "red", size = 2.5) +
+  coord_fixed() + labs(x = "Temp slope", y = "Wind slope")
+```
+
+Ozone on temperature and wind with both slopes $\ge 0$. Least squares (black) has a negative wind slope, so the solution (red) is on the boundary, with wind slope 0.
+
+## Weights That Are Shares
+
+$$\text{minimize } \tfrac12 \|\bm y - \bm S \bm w\|^2 \quad \text{subject to } \sum_j w_j = 1, \quad w_j \ge 0.$$
+
+- $\bm D = \bm S^T \bm S$ and $\bm d = \bm S^T \bm y$.
+- $\bm A$ has $k + 1$ columns: a column of ones (the equality, so `meq = 1`), then $\bm I_k$.
+- $\bm b = (1, 0, \ldots, 0)$.
+
+##  {.standout}
+
+Complete E.2
+
+# Penalties
+
+## Restriction and Penalty
+
+```{r weather, include=FALSE}
+lagged <- \(v, k) c(rep(NA, k), head(v, -k))
+wx <- with(airquality,
+           tibble(lo = log(Ozone), Temp, Wind, Solar = Solar.R))
+for (k in 1:3) for (v in c("Temp", "Wind", "Solar"))
+  wx[[paste0(v, k)]] <- lagged(wx[[v]], k)
+wx <- na.omit(wx)
+Xw <- scale(as.matrix(wx[, -1]))
+yw <- wx$lo - mean(wx$lo)
+n <- nrow(Xw); p <- ncol(Xw)
+```
+
+Restriction: $\quad \text{minimize } \tfrac12 \|\bm y - \bm X \bm\beta\|^2 \text{ subject to } \sum_j |\beta_j| \le t$.
+
+Penalty: $\quad \text{minimize } \tfrac12 \|\bm y - \bm X \bm\beta\|^2 + \lambda \sum_j |\beta_j|$.
+
+- Each $t$ matches a $\lambda$.
+- Ridge uses $\sum_j \beta_j^2$: one linear solve, $(\bm X^T \bm X + \lambda \bm I) \hat{\bm\beta} = \bm X^T \bm y$, even when $p > n$.
+- The lasso's corners set slopes to exactly 0.
+
+## `glmnet`
+
+The **elastic net**: $\text{minimize } \tfrac{1}{2n} \|\bm y - \bm X \bm\beta\|^2 + \lambda \big( \alpha \sum_j |\beta_j| + \tfrac{1 - \alpha}{2} \sum_j \beta_j^2 \big)$.
+
+- `alpha = 1` (the default) is the lasso and `alpha = 0` is ridge.
+- `cv.glmnet(X, y, foldid = folds)` chooses $\lambda$ by cross-validation. `coef(cv, s = "lambda.min")` gives the intercept and slopes at the best $\lambda$.
+- `glmnet(X, y, lambda = )` fits at one $\lambda$. `predict(fit, newx = )` predicts.
+- It fits by coordinate descent, one slope at a time, and standardizes $\bm X$ itself.
+
+## Choosing $\lambda$
+
+```{r lasso-cv, include=FALSE}
+folds <- sample(rep(1:5, length.out = n))
+cv <- cv.glmnet(Xw, wx$lo, foldid = folds)
+lam_cv <- cv$lambda.min
+b_cv <- coef(cv, s = "lambda.min")[-1, 1]
+```
+
+```{r lasso-cv-plot, echo=FALSE, fig.height=1.5, fig.width=6}
+ggplot(tibble(lambda = cv$lambda, cv = cv$cvm), aes(lambda, cv)) + geom_line() +
+  geom_vline(xintercept = lam_cv, linetype = 2) + scale_x_log10() +
+  labs(x = expression(lambda), y = "CV MSE")
+```
+
+- Log ozone on `r n` days, with temperature, wind and sunlight that day and the three days before: `r p` standardized predictors, five folds.
+- `lambda.min` $= `r signif(lam_cv, 2)`$ keeps `r sum(b_cv != 0)` of `r p` predictors.
+- `plot(cv)` draws this curve, with $\pm 1$ standard error bars.
+
+## Unstable Selection
+
+```{r lasso-boot, include=FALSE}
+keep <- replicate(500, {
+  i <- sample(n, replace = TRUE)
+  coef(glmnet(Xw[i, ], wx$lo[i], lambda = lam_cv))[-1, 1] != 0
+})
+rate <- rowMeans(keep)
+n_sets <- length(unique(apply(keep, 2, paste, collapse = "")))
+```
+
+In 500 bootstrap samples, the lasso at $\lambda = `r signif(lam_cv, 2)`$ keeps that day's temperature, wind and sunlight in `r if (min(rate[1:3]) == 1) "every sample" else paste0("at least ", round(100 * min(rate[1:3])), "% of samples")`, and each earlier day's in `r round(100 * min(rate[-(1:3)]))`% to `r round(100 * max(rate[-(1:3)]))`%. It keeps `r n_sets` different sets.
+
+- Which of a group of correlated predictors the lasso keeps depends on the sample.
+- "The lasso dropped yesterday's temperature" says little about whether it matters.
+
+##  {.standout}
+
+Complete E.3

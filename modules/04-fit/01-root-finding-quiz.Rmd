@@ -1,0 +1,79 @@
+---
+pagetitle: "Quiz 4.1: Root Finding and Newton's Method"
+output:
+  pdf_document: default
+geometry: "margin=0.75in, top=0.6in, bottom=0.6in"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+**DATASCI 406 FA 26, Quiz 4.1**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+Each question is worth 1 point. Circle one answer for each.
+
+## Question 1 (1 point)
+
+Bisection finds the root of a continuous function $g$ from the bracket
+$[1, 20]$, stopping when the bracket is narrower than $10^{-8}$. It takes 31
+steps. Which change makes it take more steps?
+
+1. Replacing $g$ with $10\,g$, which has the same root as $g$.
+1. Replacing $g$ with a steeper function that has the same root.
+1. Starting from the bracket $[1, 39]$, which is twice as wide.
+1. Moving the root of $g$ closer to the middle of the bracket.
+
+## Question 2 (1 point)
+
+Two methods approach the same root. Their errors
+$e_k = |\alpha_k - \hat\alpha|$ at four consecutive steps are
+
+| | $e_1$ | $e_2$ | $e_3$ | $e_4$ |
+|---|---|---|---|---|
+| Method A | $10^{-1}$ | $10^{-2}$ | $10^{-3}$ | $10^{-4}$ |
+| Method B | $10^{-1}$ | $10^{-2}$ | $10^{-4}$ | $10^{-8}$ |
+
+Which describes their convergence?
+
+1. A is linear and B is quadratic.
+1. A is quadratic and B is linear.
+1. Both are linear, and B has the smaller constant.
+1. Both are quadratic, and B has the smaller constant.
+
+## Question 3 (1 point)
+
+Newton's method is used to find the shape $\alpha > 0$ of a gamma
+distribution. It is started far to the right of the root, where $g$ is
+nearly flat. What goes wrong?
+
+1. $g$ is near 0 there, so the method stops at once and returns the start.
+1. The tangent is steep there, so each step is tiny and convergence is slow.
+1. $g$ does not change sign there, so the method cannot find a bracket.
+1. $g'$ is near 0 there, so the step is long and can land at $\alpha \le 0$.
+
+## Question 4 (1 point)
+
+An analyst fits a model by maximum likelihood and computes two standard
+errors for $\hat\theta$: one from the information (the curvature of the
+log-likelihood) and one from the sandwich formula. They differ by 30%. Which
+explains a gap of that size?
+
+1. The sandwich SE holds only if the model is true, and the data do not
+   follow it.
+1. The information SE holds only if the model is true, and the data do not
+   follow it.
+1. The sandwich SE comes from resampling, so it changes by that much from
+   run to run.
+1. The information SE needs a closed form for $\hat\theta$, and this model
+   has none.
+

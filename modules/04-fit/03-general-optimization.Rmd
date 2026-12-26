@@ -1,0 +1,493 @@
+---
+title: "General Optimization"
+author: "Mark M. Fredrickson (mfredric@umich.edu)"
+institute: "Computational Methods in Statistics and Data Science (DATASCI 406)"
+date: "Module 4: Fit"
+output:
+  beamer_presentation:
+    slide_level: 2
+    keep_tex: false
+    includes:
+      in_header: ../preamble.tex
+classoption: "aspectratio=169"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, out.width = "100%")
+options(width = 60, digits = 4)
+set.seed(20261201)
+library(tidyverse)
+```
+
+# Neural Networks
+
+## Diamonds
+
+```{r diamonds-data}
+dia <- tibble(carat = diamonds$carat, y = log(diamonds$price))
+```
+
+```{r diamonds-plot, echo=FALSE, fig.height=1.9, fig.width=6}
+show <- sample(nrow(dia), 3000)
+ggplot(dia[show, ], aes(carat, y)) + geom_point(alpha = 0.15, size = 0.6) +
+  labs(y = "log price")
+```
+
+`r format(nrow(dia), big.mark = ",")` diamonds from `ggplot2`, 3000 shown.
+
+## Model for the Mean
+
+Find $f$ with $f(\text{carat}) \approx \E{\text{log price} \mid \text{carat}}$:
+$$\min_f \; \frac{1}{2n} \sum_{i=1}^n (y_i - f(x_i))^2.$$
+
+- The $\frac{1}{2}$ cancels the 2 in the derivative. It does not change the best $f$.
+- The shape of the bend is unknown, so let the data choose it.
+- Plan: a **piecewise linear** $f$, built one bend at a time.
+
+## Hinges
+
+A **hinge** $\max(0, \, b + a z)$ bends at $z = -b / a$. It is 0 on one side and has slope $a$ on the other.
+
+```{r hinge-plot, echo=FALSE, fig.height=1.9, fig.width=6}
+zz <- seq(0, 5, length.out = 400)
+hinge_ex <- tibble(z = rep(zz, 3),
+                   hinge = rep(c("b = -1, a = 1", "b = -4, a = 2",
+                                 "b = 3, a = -1"), each = 400),
+                   value = c(pmax(0, -1 + zz), pmax(0, -4 + 2 * zz),
+                             pmax(0, 3 - zz)))
+ggplot(hinge_ex, aes(z, value, color = hinge)) + geom_line(linewidth = 0.8) +
+  labs(y = "max(0, b + a z)")
+```
+
+## Sums of Hinges
+
+$w_0 + \sum_j w_j \max(0, \, b_j + a_j z)$ is piecewise linear, with one bend per hinge.
+
+```{r hinge-sum, echo=FALSE, fig.height=2, fig.width=3, out.width="49%", fig.show="hold"}
+knots <- c(0.2, 0.6, 1, 1.5, 2)
+H <- sapply(knots, \(k) pmax(0, dia$carat - k))
+wts <- coef(lm(dia$y ~ H))
+cc <- seq(0.2, 3, length.out = 400)
+Hc <- sapply(knots, \(k) pmax(0, cc - k))
+pieces <- tibble(carat = rep(cc, length(knots)),
+                 hinge = factor(rep(knots, each = length(cc))),
+                 value = as.vector(sweep(Hc, 2, wts[-1], `*`)))
+ggplot(pieces, aes(carat, value, color = hinge)) + geom_line(linewidth = 0.8) +
+  labs(y = "w_j times hinge", color = "bend at") +
+  theme(legend.position = "top")
+ggplot() +
+  geom_point(aes(dia$carat[show], dia$y[show]), alpha = 0.15, size = 0.4) +
+  geom_line(aes(cc, wts[1] + drop(Hc %*% wts[-1])), color = "red",
+            linewidth = 0.8) +
+  coord_cartesian(xlim = c(0.2, 3)) + labs(x = "carat", y = "log price")
+```
+
+Left: five weighted hinges. Right: their sum.
+
+## Neural Network as a Sum of Hinges
+
+```{r nn-diagram, echo=FALSE, fig.height=2.2, fig.width=6}
+inp <- tibble(x = 0, y = c(1, -1), lab = c("z", "1"))
+hid <- tibble(x = 1, y = c(2.2, 1.2, 0.2, -1.8), lab = c("1", "2", "3", "h"))
+edges_in <- crossing(i = 1:2, j = 1:4) |>
+  mutate(x = 0, y = inp$y[i], xend = 1, yend = hid$y[j], kind = c("a", "b")[i])
+ggplot() +
+  geom_segment(aes(x = x, y = y, xend = xend, yend = yend, linetype = kind),
+               data = edges_in, color = "gray50", show.legend = FALSE) +
+  geom_segment(aes(x = 1, y = c(hid$y, -2.9), xend = 2, yend = 0.2),
+               color = "gray50", linetype = rep(c(1, 2), c(4, 1))) +
+  geom_point(aes(x = c(inp$x, hid$x, 1, 2), y = c(inp$y, hid$y, -2.9, 0.2)),
+             size = 9, shape = 21, fill = "white") +
+  annotate("text", x = c(inp$x, hid$x, 1, 2), y = c(inp$y, hid$y, -2.9, 0.2),
+           label = c(inp$lab, hid$lab, "1", "f")) +
+  annotate("text", x = 1, y = -0.75, label = "...", size = 6) +
+  annotate("text", x = c(0.45, 0.45, 1.55, 1.55), y = c(2, -1.9, 1.7, -1.6),
+           label = c("a[j]", "b[j]", "w[j]", "w[0]"), parse = TRUE) +
+  annotate("text", x = c(0, 1, 2), y = -3.9,
+           label = c("input", "hidden units (hinges)", "output (sum)")) +
+  coord_cartesian(xlim = c(-0.4, 2.4), ylim = c(-4.1, 2.6)) + theme_void()
+```
+
+- The nodes labeled 1 are constants. Their edges carry $b_j$ and $w_0$.
+- The fit chooses the bends ($a_j$, $b_j$) and the weights ($w_j$) together.
+
+## Network Model
+
+With $h$ hidden units,
+$$f(z) = w_0 + \sum_{j=1}^h w_j \max(0, \, b_j + a_j z).$$
+
+- $\max(0, u)$ is the **activation**.
+- $3h + 1$ parameters. With $m$ inputs, $(m + 2) h + 1$.
+- Deep networks stack several hidden layers.
+
+## Loss and Gradient
+
+With 10 hidden units, $\bm\theta = (\bm a, \bm b, \bm w, w_0)$ has 31 parameters. With $r_i = y_i - f(z_i)$,
+$$S(\bm\theta) = \frac{1}{2n} \sum_{i=1}^n r_i^2, \qquad \nabla S = \left( \frac{\partial S}{\partial \theta_1}, \ldots, \frac{\partial S}{\partial \theta_{31}} \right)^T.$$
+
+- No closed form for the minimum.
+- The chain rule, with $u_{ij} = b_j + a_j z_i$, gives
+$$\frac{\partial S}{\partial w_j} = -\frac{1}{n} \sum_i r_i \max(0, u_{ij}), \qquad \frac{\partial S}{\partial b_j} = -\frac{1}{n} \sum_i r_i w_j 1\{u_{ij} > 0\},$$
+and $\partial S / \partial a_j$ is $\partial S / \partial b_j$ with an extra factor $z_i$.
+
+## Loss and Gradient in R
+
+```{r nn-loss}
+unpack <- \(t) list(a = t[1:10], b = t[11:20], w = t[21:30], w0 = t[31])
+u_mat <- \(p, z) outer(z, p$a) + rep(p$b, each = length(z))
+S <- function(t, z, y) {
+  p <- unpack(t)
+  mean((y - p$w0 - drop(pmax(u_mat(p, z), 0) %*% p$w))^2) / 2
+}
+grad_S <- function(t, z, y) {
+  p <- unpack(t); U <- u_mat(p, z)                # U[i, j] is u_ij
+  r <- y - p$w0 - drop(pmax(U, 0) %*% p$w)
+  G <- (U > 0) * outer(r, p$w)                    # r_i w_j 1{u_ij > 0}
+  g <- c(colSums(G * z), colSums(G), colSums(pmax(U, 0) * r), sum(r))
+  -g / length(z)
+}
+```
+
+# Newton for the Network
+
+## Newton's Step
+
+Solve $\nabla^2 S \, \bm d = -\nabla S$, where the **Hessian** $\nabla^2 S$ is the $k \times k$ matrix of $\partial^2 S / \partial \theta_j \partial \theta_l$, with $k = 3h + 1$ parameters.
+
+- $k(k + 1)/2$ entries, each a sum over $n$ rows, and a solve of about $k^3$ operations.
+- The second derivative of $\max(0, u)$ is 0 except at the bend, so $\nabla^2 S$ misses the bends.
+- Smooth activations fix that: $1 / (1 + e^{-u})$, or $\log(1 + e^u)$.
+- Away from the minimum $\nabla^2 S$ may not be positive definite, and the step can go uphill.
+
+## Size of the Hessian
+
+```{r nn-params}
+data.frame(m = c(10, 784, 784), h = c(10, 100, 1000)) |>
+  mutate(params = (m + 2) * h + 1, hessian_GB = round(8 * params^2 / 1e9))
+```
+
+- A 28 by 28 pixel image has $m = 784$ inputs.
+- With 100 hidden units: 78,601 parameters and a 49 GB Hessian.
+
+## Timing a Newton Step
+
+Seconds for least squares with $n = 5000$ rows, $k$ parameters and a random `X`:
+
+```{r step-time}
+n_rows <- 5000
+step_time <- function(k) {
+  X <- matrix(rnorm(n_rows * k), n_rows, k)
+  r <- rnorm(n_rows)   # residuals
+  secs <- \(e) system.time(e)[["elapsed"]]
+  tibble(k = k,
+         gradient = secs(g <- crossprod(X, r)),
+         hessian = secs(H <- crossprod(X)),
+         solve = secs(solve(H, g)))
+}
+times <- map_dfr(c(250, 500, 1000), step_time)
+```
+
+## Cost of the Hessian
+
+```{r step-time-print}
+times
+```
+
+- Gradient: about $nk$ operations. Hessian: about $nk^2$, so doubling $k$ quadruples it.
+- At $k = 78{,}601$: about `r round(times$hessian[3] * (78601 / 1000)^2 / 3600, 1)` hours for one Hessian.
+
+## Avoiding the Hessian
+
+- **Use the gradient only:** step downhill along $-\nabla S$.
+- **Approximate the Hessian:** build it from how $\nabla S$ changes between steps.
+- **Use part of the data per step:** compute $\nabla S$ from one row, or a few rows, at a time.
+- **Use no derivatives:** compare values of $S$ at a few points.
+
+# Gradient Descent
+
+## Gradient Descent Step
+
+$$\bm\theta_{k+1} = \bm\theta_k - \eta \nabla S(\bm\theta_k).$$
+
+- $-\nabla S$ is the direction of fastest decrease: **steepest descent**.
+- $\eta > 0$ is the **step size**, or learning rate.
+- Newton's step is $-(\nabla^2 S)^{-1} \nabla S$. Gradient descent replaces $(\nabla^2 S)^{-1}$ with $\eta \bm I$.
+- Coordinate descent: a Newton step in one parameter, 0 in the others.
+- For an MLE, minimize $-\ell$: $\nabla S = -\bm g$ and $\nabla^2 S = -\bm H$.
+
+## Gradient Descent in R
+
+```{r gd}
+grad_descent <- function(grad, t0, eta, tol = 1e-6, maxit = 2000) {
+  path <- matrix(t0, nrow = 1)
+  for (i in 1:maxit) {
+    g <- grad(path[i, ])
+    path <- rbind(path, path[i, ] - eta * g)
+    if (max(abs(g)) < tol) break
+  }
+  path
+}
+```
+
+Stops when every component of the gradient is below `tol`, or after `maxit` steps.
+
+## Standardizing Inputs
+
+Common practice is to standardize each input before fitting:
+$$z_i = \frac{x_i - \bar x}{s_x}.$$
+
+- A change in $a_j$ moves $u_{ij} = b_j + a_j z_i$ by up to $\max_i |z_i|$ times as much as the same change in $b_j$.
+- If $z$ is large, $S$ is steep in $\bm a$ and flat in $\bm b$ and $\bm w$: a narrow valley.
+- The steep direction limits $\eta$, and the flat directions then make slow progress.
+- Newton's step is the same in any units, so Newton does not need this.
+
+## Step Size
+
+2000 diamonds, with $z$ the standardized carat. $S$ after 2000 steps:
+
+```{r gd-steps}
+set.seed(402)
+small <- dia[sample(nrow(dia), 2000), ]
+zs <- as.numeric(scale(small$carat))
+t0 <- c(rnorm(20), rnorm(10, sd = 0.1), mean(small$y))   # a, b, w, w0
+etas <- c(0.01, 0.1, 0.5, 1)
+gr_small <- \(t) grad_S(t, zs, small$y)
+paths <- map(etas, \(eta) grad_descent(gr_small, t0, eta))
+setNames(map_dbl(paths, \(p) S(p[nrow(p), ], zs, small$y)), etas)
+```
+
+```{r dead-units, include=FALSE}
+last1 <- unpack(paths[[4]][nrow(paths[[4]]), ])
+alive1 <- sum(colSums(u_mat(last1, zs) > 0) > 0)
+s_mean <- mean((small$y - mean(small$y))^2) / 2
+```
+
+At $\eta = 1$, `r 10 - alive1` of 10 hidden units are 0 for every diamond, so their gradient is 0.
+
+## Loss by Step
+
+```{r gd-loss-plot, echo=FALSE, fig.height=1.9, fig.width=6}
+loss_paths <- map2_dfr(paths[1:3], etas[1:3], \(p, eta) tibble(
+  eta = factor(eta), step = seq_len(nrow(p)) - 1,
+  S = apply(p, 1, \(t) S(t, zs, small$y))))
+ggplot(loss_paths, aes(step, S, color = eta)) + geom_line(linewidth = 0.8) +
+  scale_y_log10() + labs(y = "S")
+```
+
+- Larger steps lower $S$ faster at first.
+- Then progress is slow, along long, flat valleys.
+
+## Step Halving
+
+Start each step at $\eta = 1$ and halve it until $S$ goes down, as in the root finding lecture.
+
+```{r gd-halving}
+gd_halving <- function(fn, grad, t0, maxit = 2000) {
+  t <- t0; trace <- numeric(maxit)     # S after each step
+  for (i in 1:maxit) {
+    g <- grad(t); eta <- 1
+    while (fn(t - eta * g) > fn(t)) eta <- eta / 2
+    t <- t - eta * g; trace[i] <- fn(t)
+  }
+  list(t = t, trace = trace)
+}
+```
+
+- Searching along the direction for a step length is a **line search**. No $\eta$ to choose, and $S$ never goes up.
+
+## Conjugate Gradients
+
+Gradient descent ignores the direction of its last step, so it zigzags along a valley. **Conjugate gradients** (CG) keeps part of it:
+$$\bm d_k = -\nabla S(\bm\theta_k) + \beta_k \bm d_{k-1}, \qquad \beta_k = \frac{\|\nabla S(\bm\theta_k)\|^2}{\|\nabla S(\bm\theta_{k-1})\|^2}.$$
+
+- Then $\bm\theta_{k+1} = \bm\theta_k + \eta_k \bm d_k$, with $\eta_k$ from step halving.
+- If $\bm d_k$ points uphill, restart with $\bm d_k = -\nabla S(\bm\theta_k)$.
+- CG stores two vectors and no matrix.
+- On a quadratic loss with exact line searches, CG reaches the minimum in $k$ steps.
+
+## CG in R
+
+```{r cg}
+cg <- function(fn, grad, t0, maxit = 2000) {
+  t <- t0; g <- grad(t); d <- -g; trace <- numeric(maxit)
+  for (i in 1:maxit) {
+    eta <- 1
+    while (fn(t + eta * d) > fn(t)) eta <- eta / 2
+    t <- t + eta * d
+    g_new <- grad(t)
+    d <- -g_new + sum(g_new^2) / sum(g^2) * d
+    if (sum(d * g_new) >= 0) d <- -g_new   # uphill: restart
+    g <- g_new; trace[i] <- fn(t)
+  }
+  list(t = t, trace = trace)
+}
+```
+
+## Three Gradient Methods
+
+```{r gd-compare}
+fn <- \(t) S(t, zs, small$y)
+halving <- gd_halving(fn, gr_small, t0)
+conj <- cg(fn, gr_small, t0)
+```
+
+```{r gd-compare-plot, echo=FALSE, fig.height=1.6, fig.width=6}
+fixed_trace <- apply(paths[[3]][-1, ], 1, fn)
+traces <- tibble(step = rep(1:2000, 3),
+                 method = rep(c("fixed eta = 0.5", "step halving", "CG"), each = 2000),
+                 S = c(fixed_trace, halving$trace, conj$trace))
+ggplot(traces, aes(step, S, color = method)) + geom_line(linewidth = 0.8) +
+  scale_y_log10() + coord_cartesian(ylim = c(0.03, 0.05))
+```
+
+After 500 steps, $S$ is `r round(fixed_trace[500], 4)` with a fixed step, `r round(halving$trace[500], 4)` with step halving and `r round(conj$trace[500], 4)` with CG.
+
+# Stochastic Gradient Descent
+
+## Gradient as an Average
+
+With $S_i = \frac{1}{2} r_i^2$, one diamond's loss,
+$$\nabla S(\bm\theta) = \frac{1}{n} \sum_{i=1}^n \nabla S_i(\bm\theta).$$
+
+- One gradient is a pass over all $n$ rows.
+- For a random row $I$, $\E{\nabla S_I(\bm\theta)} = \nabla S(\bm\theta)$.
+- **Stochastic gradient descent** (SGD) uses one row per step:
+$$\bm\theta_{k+1} = \bm\theta_k - a_k \nabla S_{I_k}(\bm\theta_k).$$
+- In practice each step averages $\nabla S_i$ over a small random batch of rows, a **mini-batch**.
+
+## Shrinking Steps
+
+$\nabla S_I$ is noisy, so with a constant step the iterates never settle.
+
+- $\sum_k a_k = \infty$: the iterates can travel any distance.
+- $\sum_k a_k^2 < \infty$: the noise dies out.
+- $a_k = c / k$ meets both, and then SGD converges to a root of $\nabla S$.
+
+## SGD for the Network
+
+```{r nn-sgd}
+nn_sgd <- function(t0, z, y, eta, rows) {
+  p <- unpack(t0); a <- p$a; b <- p$b; w <- p$w; w0 <- p$w0
+  for (k in seq_along(rows)) {
+    u <- b + a * z[rows[k]]
+    r <- y[rows[k]] - w0 - sum(w * pmax(u, 0))
+    g <- r * w * (u > 0)
+    w0 <- w0 + eta * r;  w <- w + eta * r * pmax(u, 0)
+    b <- b + eta * g;    a <- a + eta * g * z[rows[k]]
+    if (!all(is.finite(w))) return(NULL)   # the parameters blew up
+  }
+  c(a, b, w, w0)
+}
+```
+
+## One Pass
+
+SGD makes one pass, using each of the `r format(nrow(dia), big.mark = ",")` diamonds once: about the cost of one full gradient. CG takes 500 full-gradient steps from the same start.
+
+```{r nn-fit}
+set.seed(402)
+z <- as.numeric(scale(dia$carat))
+net <- nn_sgd(t0, z, dia$y, eta = 0.01, rows = sample(nrow(dia)))
+full <- cg(\(t) S(t, z, dia$y), \(t) grad_S(t, z, dia$y), t0, maxit = 500)
+c(sgd_1_pass = S(net, z, dia$y), cg_500_steps = full$trace[500])
+```
+
+CG needs `r which(full$trace < S(net, z, dia$y))[1]` full gradients to do better than one pass of SGD.
+
+## SGD and CG Fits
+
+```{r nn-plot, echo=FALSE, fig.height=2, fig.width=6}
+curve_z <- seq(min(z), max(z), length.out = 300)
+f_theta <- \(t, zz) { p <- unpack(t); p$w0 + drop(pmax(u_mat(p, zz), 0) %*% p$w) }
+curves <- tibble(carat = rep(curve_z * sd(dia$carat) + mean(dia$carat), 2),
+                 method = rep(c("SGD, 1 pass", "CG, 500 steps"), each = 300),
+                 f = c(f_theta(net, curve_z), f_theta(full$t, curve_z)))
+ggplot() +
+  geom_point(aes(dia$carat[show], dia$y[show]), alpha = 0.15, size = 0.6) +
+  geom_line(aes(carat, f, color = method), data = curves, linewidth = 0.8) +
+  labs(x = "carat", y = "log price")
+```
+
+```{r nn-gap, include=FALSE}
+dense <- curve_z * sd(dia$carat) + mean(dia$carat) <= 2
+gap <- max(abs(f_theta(net, curve_z) - f_theta(full$t, curve_z))[dense])
+```
+
+- Up to 2 carats (`r round(100 * mean(dia$carat <= 2))`% of diamonds), the curves differ by at most `r round(gap, 2)` in log price.
+- Above 3 carats there are few diamonds, and the fits disagree.
+
+## Network Step Size
+
+Share of 20 runs that overflow to `Inf` or `NaN` within 2000 steps:
+
+```{r nn-blowup}
+blows_up <- \(eta) {
+  is.null(nn_sgd(t0, z, dia$y, eta, rows = sample(nrow(dia), 2000)))
+}
+etas_sgd <- c(0.05, 0.1, 0.2, 0.3, 0.5)
+share <- map_dbl(etas_sgd, \(eta) mean(map_lgl(1:20, \(r) blows_up(eta))))
+setNames(share, etas_sgd)
+```
+
+- A large step makes some $u_j$ large, and so the next gradient larger.
+- Whether a run blows up depends on the order of the rows.
+
+# `optim`
+
+## From Gradient Descent to `optim`
+
+| Method | Direction | Step length |
+|---|---|---|
+| gradient descent | $-\nabla S$ | fixed $\eta$ |
+| with step halving | $-\nabla S$ | halve until $S$ falls |
+| CG | $-\nabla S + \beta_k \bm d_{k-1}$ | line search |
+| BFGS | $-\bm B_k^{-1} \nabla S$ | line search |
+| Newton | $-(\nabla^2 S)^{-1} \nabla S$ | 1 |
+
+$\bm B_k$ approximates the Hessian from changes in the gradient. `optim` provides CG and BFGS. SGD for large networks is in deep learning libraries, such as the `torch` package.
+
+## `optim`
+
+`optim(par, fn, gr, method = ...)` minimizes `fn` from `par`. `gr` is the gradient.
+
+- **Nelder-Mead** (the default): only `fn`. Moves a simplex of $k + 1$ points. Slow for large $k$.
+- **CG**: conjugate gradients, as above.
+- **BFGS**: Newton steps with a Hessian approximated from changes in the gradient.
+- `hessian = TRUE`: a numerical Hessian at the minimum, for standard errors.
+
+## `optim` on the Network
+
+```{r optim}
+fits <- list(
+  nelder_mead = optim(t0, S, z = zs, y = small$y,
+                      control = list(maxit = 5000)),
+  cg = optim(t0, S, grad_S, z = zs, y = small$y, method = "CG",
+             control = list(maxit = 2000)),
+  bfgs = optim(t0, S, grad_S, z = zs, y = small$y, method = "BFGS",
+               control = list(maxit = 1000)))
+```
+
+The same 2000 diamonds and start as for gradient descent.
+
+## `optim` Results
+
+```{r optim-results}
+map_dfr(fits, \(o) data.frame(S = o$value, fn = o$counts[[1]],
+  gr = o$counts[[2]], code = o$convergence), .id = "method")
+```
+
+- `fn` and `gr` count evaluations of $S$ and $\nabla S$.
+- `code` 0: converged, since $S$ stopped changing by more than a relative $10^{-8}$. `code` 1: stopped at `maxit` first.
+- Our CG reached $S = `r round(conj$trace[2000], 4)`$ in 2000 steps.
+
+# Summary
+
+## Summary
+
+- A neural network is a weighted sum of hinges $\max(0, b_j + a_j z)$.
+- Its Hessian is too large to compute, and misses the bends.
+- Gradient descent needs no Hessian. Too large an $\eta$ kills hidden units or blows up the parameters.
+- Step halving removes the choice of $\eta$. CG also keeps part of the last direction.
+- Standardize inputs: different scales make narrow valleys.
+- SGD uses one row per step, with a shrinking step size.
+- `optim`: Nelder-Mead uses only `fn`. BFGS approximates the Hessian.

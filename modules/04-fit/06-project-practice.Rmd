@@ -1,0 +1,197 @@
+---
+pagetitle: "Module 4 Project Practice Exam"
+output:
+  pdf_document: default
+header-includes:
+  - \usepackage{array}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+```
+
+\newcommand{\E}[1]{\text{E}\left(#1\right)}
+\newcommand{\Var}[1]{\text{Var}\left(#1\right)}
+
+<!-- Practice exam on the students' own Module 4 projects, in Exam 4's
+     format: Questions 1-5 are 9 points each (4 + 5 in either order) on
+     project Parts A-E, and Question 6 is 5 points (3 + 2): 50 total.
+     The stems give every number a question uses, from the solution run,
+     and say "in one run" where a student's would differ. -->
+
+**DATASCI 406 FA 26 --- Module 4 Project Practice Exam**
+
+- 80 minutes, 50 points.
+- Paper notes only: your printed project and anything else on paper. No electronic devices.
+- Questions 1 to 5 are 9 points each and are about your project. Question 6 is 5 points and does not use the project.
+- Each question gives the numbers it uses. Where your run would give different numbers, it says "in one run".
+- Before the exam, flag the sections of your printed project listed in the table.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\small
+\begin{tabular}{|c|>{\raggedright\arraybackslash}p{2.1in}|c|c|>{\raggedright\arraybackslash}p{2.1in}|}
+\hline
+\textbf{Question} & \textbf{Topic} & \textbf{Points} & \textbf{Page} & \textbf{Project sections} \\
+\hline
+1 & Root finding & 9 & 2 & A.2, A.3, A.4 \\
+\hline
+2 & Newton in $k$ dimensions & 9 & 3 & B.1, B.2, B.4 \\
+\hline
+3 & Gradient methods & 9 & 4 & C.1, C.3 \\
+\hline
+4 & Density estimation and EM & 9 & 5 & D.1, D.3 \\
+\hline
+5 & Restrictions and penalties & 9 & 6 & E.1(a), E.3 \\
+\hline
+6 & Big picture & 5 & 7 & none \\
+\hline
+\textbf{Total} & & \textbf{50} & & \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+
+This page is yours to tear off **after you have been instructed**. Write your name on the next page.
+
+**Please wait to begin until instructed.**
+
+\newpage
+
+**DATASCI 406 FA 26 --- Module 4 Project Practice Exam**
+
+\vspace{0.3em}
+\noindent
+\begin{tabular*}{\textwidth}{|@{\extracolsep{\fill}}p{0.40\textwidth}|p{0.22\textwidth}|p{0.22\textwidth}|}
+\hline
+\small Name & \small Uniqname & \small UMID \\[3.6em]
+\hline
+\end{tabular*}
+\vspace{0.3em}
+
+# Question 1: Root finding (9 points)
+
+A.1 fit the gamma shape $\alpha$ to the library sizes of batch 1 by
+solving $g(\alpha) = 0$ with Newton's method.
+
+**(a)** (4 points) In A.2(b), Newton from $\alpha_0 = 10$ returned `NaN`.
+What went wrong, and what did we do in A.2(c) to fix it? Why did the fix
+help?
+
+\vspace{2.2in}
+
+**(b)** (5 points) A.4 estimated the SE of $\hat\alpha$ three ways: 0.051
+from the information, 0.064 from the sandwich and, in one run, 0.061 from
+the bootstrap. Why does the information SE disagree with the other two,
+and which would you report?
+
+\vspace{2.4in}
+
+\newpage
+
+# Question 2: Newton in $k$ dimensions (9 points)
+
+B.1 modeled the count of `Neurod6` as Poisson with
+$\log \mu_i = \beta_0 + \beta_1 \log(\text{library}_i)$, and fit it by
+Newton's method.
+
+**(a)** (5 points) In Part A, Newton's step was $-g(\alpha) / g'(\alpha)$.
+In B.1, what takes the place of $g'$, and how is the step found? B.2
+found the same step by weighted least squares: what is regressed on what,
+with what weights?
+
+\vspace{2.4in}
+
+**(b)** (4 points) In B.4, no cell in cluster 7 had any `Tbr1`. Newton's
+iterates never settled, yet `glm` reported that it converged. Why is there
+no MLE, and why did `glm` stop?
+
+\vspace{2.1in}
+
+\newpage
+
+# Question 3: Gradient methods (9 points)
+
+**(a)** (5 points) Gradient descent steps along $-\eta \nabla S$ and never
+computes the Hessian. Why is that an advantage for a model with many
+parameters? What is the cost? (On B.1's model, Newton took 6 steps and
+gradient descent in C.1 had not converged after 2000.)
+
+\vspace{2.4in}
+
+**(b)** (4 points) C.3 used SGD, which takes a step after each cell. Why
+is that useful with 529,739 cells? Why did C.3 shrink the step size as it
+went?
+
+\vspace{2.1in}
+
+\newpage
+
+# Question 4: Density estimation and EM (9 points)
+
+Part D estimated the density of $x$, the log of the `Fabp7` molecules per
+10,000 counted, in the 6,070 cells of batch 1 with any `Fabp7`.
+
+**(a)** (4 points) D.1(a) drew kernel estimates with bandwidths $h_0^2$,
+$h_0$ and $\sqrt{h_0}$, where $h_0 = 0.197$ is R's default. How did the
+estimate change as $h$ grew? D.1(b) chose $h = 0.120$, in one run, by
+5-fold cross-validation. How does cross-validation choose $h$?
+
+\vspace{2.2in}
+
+**(b)** (5 points) D.3 fit a mixture of two normals to $x$ by EM. If we
+could see which component each cell came from, how would we estimate the
+mixing proportions, means and SDs? Since we do not observe the component for each cell, how does EM work
+around that? Explain what happens in both the E-step and the M-step.
+
+\vspace{2.4in}
+
+\newpage
+
+# Question 5: Restrictions and penalties (9 points)
+
+**(a)** (4 points) E.1(a) chose the thousands of droplet and plate cells,
+$z_1$ and $z_2$, to maximize the molecules counted, $5 z_1 + 20 z_2$
+million, subject to limits on prep money and sequencing reads. The best
+plan ran 37,500 droplet cells and 1,250 plate cells and counted 212.5
+million molecules. Without the restrictions, what would the best plan be?
+With them, where in the feasible set is the optimum, and why there?
+
+\vspace{2.1in}
+
+**(b)** (5 points) E.3 predicted `Fabp7` from 400 genes on 250 cells.
+Least squares gave `NA` for 151 of its 401 coefficients. Why, and which
+genes got `NA`? What does that say about the coefficients it did
+estimate? In one run, lasso fits on two samples of cells kept 38 and 48
+genes, only 11 of them in common, yet their predictions had correlation
+0.96. How can both be true?
+
+\vspace{2.4in}
+
+\newpage
+
+# Question 6: Big picture (5 points)
+
+**(a)** (3 points) For each problem, name a method from the module you
+would use, and give one reason.
+
+1. The MLE of a model with one parameter. Setting the derivative of the
+   log-likelihood to 0 gives an equation with no closed-form solution, and
+   the second derivative is easy to compute.
+2. A model with 50,000 parameters, fit by minimizing a loss that is a sum
+   over 2 million observations.
+3. A regression of a store's daily sales on five advertising channels, in
+   which every slope must be at least 0.
+
+\vspace{1.8in}
+
+**(b)** (2 points) A colleague wrote their own gradient descent to fit a
+Poisson regression of a hospital's daily admissions on the day's
+temperature. It stopped after 1,000 steps and reported a slope of 0.042,
+with a 95% confidence interval of $(0.030, 0.054)$ from the information.
+Give two checks you would ask them to run on the slope or the interval,
+and for each, the problem it would catch.
+
+\vspace{1.6in}
+
