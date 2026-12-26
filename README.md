@@ -1,12 +1,12 @@
 # DATASCI 406 — Computational Methods in Statistics and Data Science
 
-Course files for students.
+Course files for students, Fall 2026.
 
 Instructor: Mark M. Fredrickson (mfredric@umich.edu)
 
 This repository holds the files you open in RStudio — session exercises,
-project templates, and datasets. PDFs of course slides can be found at:
-
+project templates, and datasets. PDFs of course slides can be found at
+<https://markmfredrickson.github.io/datasci406/>.
 
 ## Getting the files
 
